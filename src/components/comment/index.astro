@@ -37,10 +37,11 @@ let commentService: string = commentConfig?.type || "none";
 
 {
   commentService !== "none" && (
-    <div id="post-comments" class="card-base p-8 mb-6 relative">
+    <div id="post-comments" class="card-base py-8 md:p-8 mb-6 relative">
       <!-- 评论区标题：左主题色胶囊竖条+标题（同工具导航手风琴标题的竖条），右侧政策入口（复用页脚的隐私政策弹窗）；
-           pl/pr-4 = 内容区 pl-2 + Waline 面板自带 8px 外边距，保证左右边缘对齐编辑框 -->
-      <div class="relative z-10 flex items-center justify-between gap-3 mb-6 pl-4 pr-4">
+           桌面 pl/pr-4 = 内容区 pl-2 + Waline 面板自带 8px 外边距，保证左右边缘对齐编辑框；
+           移动端（<768px）卡片左右不留内边距，配合下方 #waline 的 margin 抵消，让评论满宽铺到内容列边缘 -->
+      <div class="relative z-10 flex items-center justify-between gap-3 mb-6 md:pl-4 md:pr-4">
         <div class="flex items-center gap-3">
           <span class="h-6 w-[5px] shrink-0 rounded-full bg-[var(--article-title-marker)]" aria-hidden="true"></span>
           <h3 class="text-xl font-bold text-(--btn-content)">{i18n(Key.commentSection)}</h3>
@@ -54,7 +55,7 @@ let commentService: string = commentConfig?.type || "none";
         </button>
       </div>
       <!-- 评论内容区域 -->
-      <div class="relative z-10 pl-2 pr-2">
+      <div class="relative z-10 md:pl-2 md:pr-2">
         {commentService === "twikoo" && <Twikoo path={path} />}
         {commentService === "waline" && <Waline path={path} />}
         {commentService === "giscus" && <Giscus />}
@@ -74,3 +75,14 @@ let commentService: string = commentConfig?.type || "none";
     </div>
   )
 }
+
+<style is:global>
+	/* 移动端评论满宽：抵消 Waline 面板自带的 .5em 左右外边距，
+	   让编辑框边框与评论列表、区块标题落在同一条左边线上 */
+	@media (max-width: 767px) {
+		#waline .wl-panel,
+		#waline.wl-panel {
+			margin-inline: 0;
+		}
+	}
+</style>

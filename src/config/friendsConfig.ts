@@ -73,15 +73,6 @@ export const friendsPageConfig: FriendsPageConfig = {
 // 友链配置
 export const friendsConfig: FriendLink[] = [
 	{
-		title: "Firefly Docs",
-		imgurl: "https://docs-firefly.cuteleaf.cn/logo.png",
-		desc: "Firefly主题模板文档",
-		siteurl: "https://docs-firefly.cuteleaf.cn",
-		tags: ["文档"],
-		weight: 5,
-		enabled: true,
-	},
-	{
 		title: "番茄主理人",
 		imgurl: "https://q1.qlogo.cn/g?b=qq&nk=20447289&s=640",
 		desc: "坐而言不如起而行.",
@@ -301,16 +292,6 @@ export const friendsConfig: FriendLink[] = [
 		enabled: true,
 	},
 	{
-		title: "Meet Blog 博客星图",
-		imgurl: "https://meet-blog.buyixiao.xyz/favicon.svg",
-		desc: "Meet Blog 博客星图",
-		siteurl:
-			"https://meet-blog.buyixiao.xyz/?ref=https%3A%2F%2Ftblog.mmzhiku.xyz/",
-		tags: ["星图"],
-		weight: 5,
-		enabled: true,
-	},
-	{
 		title: "Aimerting",
 		imgurl: "https://blog.xuioo.com/avatar.jpg",
 		desc: "「纯粹祈愿皆成真」",
@@ -324,7 +305,7 @@ export const friendsConfig: FriendLink[] = [
 		imgurl: "https://avatars.githubusercontent.com/u/41265413?v=4",
 		desc: "致虚极，守静笃。",
 		siteurl: "https://innei.in/",
-		tags: ["收藏博客"],
+		tags: ["Favorites"],
 		weight: 5,
 		enabled: true,
 	},
@@ -491,7 +472,7 @@ export const friendsConfig: FriendLink[] = [
 			"https://weavatar.com/avatar/d252655d40d6874417a720bad0a6c5f77f8f6a1fd2f882f8f338402dc37e4190?s=640",
 		desc: "飞萤之火自无梦的长夜亮起，绽放在终竟的明天。",
 		siteurl: "https://blog.cuteleaf.cn/",
-		tags: ["收藏博客"],
+		tags: ["Favorites"],
 		weight: 5,
 		enabled: true,
 	},
@@ -657,7 +638,7 @@ export const friendsConfig: FriendLink[] = [
 		imgurl: "https://avatars.githubusercontent.com/u/61381142?v=4",
 		desc: "目覚めそうな、記憶の欠片。",
 		siteurl: "https://kiseki.blog/",
-		tags: ["收藏博客"],
+		tags: ["Favorites"],
 		weight: 5,
 		enabled: true,
 	},

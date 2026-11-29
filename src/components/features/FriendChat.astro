@@ -72,11 +72,13 @@ const allSiteInfoText = siteInfoRows
             <span class="friend-chat__avatar-text">{msg.name}</span>
           )}
         </span>
-        <div class="friend-chat__bubble">
+        <div class="friend-chat__body">
           <span class="friend-chat__name">{msg.name}</span>
-          {/* 整句先按服务端渲染留在 DOM 里：无 JS 时照常显示、也照常被抓取。
-              脚本会在打字前用它量出终态宽度并钉住，然后清空逐字打 */}
-          <p class="friend-chat__text" data-friend-chat-text>{msg.text}</p>
+          <div class="friend-chat__bubble">
+            {/* 整句先按服务端渲染留在 DOM 里：无 JS 时照常显示、也照常被抓取。
+                脚本会在打字前用它量出终态宽度并钉住，然后清空逐字打 */}
+            <p class="friend-chat__text" data-friend-chat-text>{msg.text}</p>
+          </div>
         </div>
       </div>
     ))}
@@ -172,8 +174,8 @@ const allSiteInfoText = siteInfoRows
   }
 
   // 打字机：逐字写入气泡文本，打字期间显示光标。
-  // 折行宽度由 CSS 固定（.friend-chat__item 定宽 + 气泡 flex:1），
-  // 所以这里只管往恒定宽度的盒子里追加文字，高度随行数自己长
+  // 气泡宽度在打字前已被钉成终态宽度，所以这里只管往固定宽度的盒子里追加文字，
+  // 高度随行数自己长
   async function typewriter(el: HTMLElement, text: string): Promise<void> {
     const speed = 40;
     for (let i = 1; i <= text.length; i++) {
@@ -196,9 +198,18 @@ const allSiteInfoText = siteInfoRows
     for (const item of items) {
       const text = item.dataset.text ?? "";
       const textEl = item.querySelector<HTMLElement>("[data-friend-chat-text]");
+      const bubble = item.querySelector<HTMLElement>(".friend-chat__bubble");
 
       item.classList.add("is-active");
       if (!textEl || reduced) continue;
+
+      // 气泡宽度随内容收缩，打字前先把服务端渲染出的终态宽度钉住，
+      // 否则逐字追加时气泡会一格格变宽、已经换好的行反复重排。
+      // offsetWidth 是取整后的布局宽度（不受 scale 动画影响），+1px 兜住亚像素差，
+      // 避免最后一行差不到 1px 就提前折行
+      if (bubble && !bubble.style.width) {
+        bubble.style.width = `${bubble.offsetWidth + 1}px`;
+      }
 
       textEl.textContent = "";
       item.classList.add("is-typing");
