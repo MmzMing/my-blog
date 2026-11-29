@@ -8,8 +8,6 @@ interface Props {
 
 const { friend } = Astro.props;
 
-const hasImage = Boolean(friend.image);
-
 // 头像加载失败时的首字母回退
 const initial = friend.title.trim().charAt(0).toUpperCase() || "?";
 
@@ -22,44 +20,23 @@ try {
 }
 ---
 
-<a
-	class:list={["friend-card", hasImage && "friend-card--with-image"]}
-	href={friend.siteurl}
-	target="_blank"
-	rel="noopener noreferrer"
-	data-friend-image={hasImage ? friend.image : undefined}
->
-	{
-		hasImage && (
-			<span class="friend-card__cover image-pixel-reveal-host" data-friend-cover>
-				{/* 加载动效：图片加载完成后由脚本隐藏 */}
-				<span class="friend-card__cover-loader" aria-hidden="true"></span>
-				<span
-					class="image-pixel-reveal"
-					data-image-pixel-reveal
-					aria-hidden="true"
-				></span>
-				<img
-					class="friend-card__cover-img image-pixel-reveal-source"
-					src={friend.image}
-					alt=""
-					loading="lazy"
-					decoding="async"
-				/>
-			</span>
-		)
-	}
+{/* 固定高度的槽：卡片悬停时会撑开，槽保证网格行高不动 */}
+<div class="friend-card-slot">
+	<a
+		class="friend-card"
+		href={friend.siteurl}
+		target="_blank"
+		rel="noopener noreferrer"
+	>
+		{/* 同一张图在两个形态间变形：平时是右侧渐隐背景，悬停时收成左侧头像 */}
+		<span class="friend-card__media" data-friend-avatar aria-hidden="true">
+			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
+			<span class="friend-card__avatar-fallback">{initial}</span>
+		</span>
 
-	<div class="friend-card__body">
-		{/* 第一层：左头像，右侧两行名字与地址 */}
-		<div class="friend-card__info">
-			<span class="friend-card__avatar" data-friend-avatar>
-				<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
-				<span class="friend-card__avatar-fallback" aria-hidden="true">
-					{initial}
-				</span>
-			</span>
-			<div class="friend-card__meta">
+		{/* 第一层：默认只有名字与地址，悬停时左侧让出头像的位置 */}
+		<span class="friend-card__header">
+			<span class="friend-card__meta">
 				<span class="friend-card__name-row">
 					<strong class="friend-card__name" title={friend.title}>
 						{friend.title}
@@ -73,13 +50,12 @@ try {
 						/>
 					</span>
 				</span>
+
 				<span class="friend-card__url" title={friend.siteurl}>{hostname}</span>
-			</div>
-		</div>
+			</span>
+		</span>
 
-		<span class="friend-card__divider" aria-hidden="true"></span>
-
-		{/* 第二层：介绍，固定两行 */}
-		<p class="friend-card__desc">{friend.desc}</p>
-	</div>
-</a>
+		{/* 第二层：介绍占满整行（铺到头像下面），悬停时按内容展开，最多 6 行 */}
+		<span class="friend-card__desc">{friend.desc}</span>
+	</a>
+</div>

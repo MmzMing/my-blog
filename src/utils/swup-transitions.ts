@@ -55,12 +55,19 @@ function updateSidebarWidgetVisibility(): void {
  * 切页后若与 localStorage 里的主题不一致，代码块会保持上一套配色。
  */
 function syncExpressiveCodeTheme(): void {
-	const storedTheme =
+	const mode =
 		localStorage.getItem("theme") ||
 		siteConfig.themeColor.defaultMode ||
 		"light";
+	// "system" 要先按系统偏好解析，否则切页后代码块会被校正成浅色
+	const resolvedTheme =
+		mode === "system"
+			? window.matchMedia("(prefers-color-scheme: dark)").matches
+				? "dark"
+				: "light"
+			: mode;
 	const expectedTheme =
-		storedTheme === "dark"
+		resolvedTheme === "dark"
 			? expressiveCodeConfig.darkTheme
 			: expressiveCodeConfig.lightTheme;
 	if (document.documentElement.getAttribute("data-theme") !== expectedTheme) {

@@ -13,6 +13,7 @@
  * 由组件 `<script>` 导入，不把逻辑内联进组件。
  */
 
+import { SYSTEM_MODE } from "@constants/constants";
 import { ArticleTocPanelRuntime } from "@/utils/article-toc-panel-controller";
 import { scheduleContentOverflowEnhancements } from "@/utils/content-overflow";
 import { installDialogPresenceController } from "@/utils/dialog-presence-controller";
@@ -21,6 +22,10 @@ import { mountGalleryDetail } from "@/utils/gallery-detail-controller";
 import { installLazyCollapsibleCodeController } from "@/utils/lazy-collapsible-code-controller";
 import { scheduleMermaidLabelFit } from "@/utils/mermaid-label-fit";
 import { initPageLoader } from "@/utils/page-loader-controller.js";
+import {
+	getStoredTheme,
+	setupSystemThemeListener,
+} from "@/utils/setting-utils";
 import { installSwupCssPrefetch } from "@/utils/swup-css-prefetch";
 import {
 	definePageIsland,
@@ -54,6 +59,12 @@ export function initLayout(): void {
 
 	// 进度条、回顶、主题校正、侧边栏显隐
 	definePersistentIsland("layout:swup-transition", setupSwupTransitions);
+
+	// 首屏 inline 脚本只按系统偏好设了初始外观；默认就是跟随系统时，
+	// 这里补上监听，之后系统切换深浅色页面才会跟着变
+	definePersistentIsland("layout:system-theme", () => {
+		if (getStoredTheme() === SYSTEM_MODE) setupSystemThemeListener();
+	});
 
 	// hover 预载时顺带预取目标页 CSS，消除按页拆包后 Swup 首访的串行样式表等待
 	definePersistentIsland("layout:swup-css-prefetch", installSwupCssPrefetch);

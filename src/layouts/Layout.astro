@@ -224,16 +224,17 @@ const siteLang = lang.replace("_", "-");
       }}
     >
       const stored = localStorage.getItem("theme");
-      // 如果没有存储过主题，使用配置的默认值（不写入 localStorage，让用户后续切换才持久化）
-      const theme = stored === "system"
+      // 没有存储值时也用配置默认值；"system"（不管来自存储还是默认）都要解析成系统偏好
+      const mode = stored || defaultMode;
+      const theme = mode === "system"
         ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-        : (stored || defaultMode);
+        : mode;
       const isDark = theme === "dark";
       if (isDark) document.documentElement.classList.add("dark");
       else document.documentElement.classList.remove("dark");
       document.documentElement.setAttribute("data-theme", isDark ? darkTheme : lightTheme);
-      // Persist resolved value if it was "system"
-      if (stored === "system") localStorage.setItem("theme", theme);
+      // 不写回解析结果：localStorage 要保留 "system" 这个模式本身，
+      // 否则下次打开就变成固定的 light/dark，设置面板也不会再显示「跟随系统」
 
       const hue = localStorage.getItem("hue") || configHue;
       document.documentElement.style.setProperty("--hue", hue);
