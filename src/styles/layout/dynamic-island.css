@@ -381,24 +381,221 @@
 	will-change: transform;
 }
 
+/* ---------------------------------------------------------- 侧边球形态 */
+/* 贴边收起时不再是长胶囊：大圆球内轮播 标题 / 歌名 / 表情 / 时间 */
+.dynamic-island[data-edge="left"] .di-compact__face,
+.dynamic-island[data-edge="right"] .di-compact__face {
+	display: block;
+	padding: 0;
+	transform: none;
+	opacity: 1;
+	backface-visibility: visible;
+}
+.dynamic-island[data-edge="left"] .di-compact__face--page,
+.dynamic-island[data-edge="right"] .di-compact__face--page { pointer-events: auto; }
+.dynamic-island[data-edge="left"] .di-compact__face--music,
+.dynamic-island[data-edge="right"] .di-compact__face--music { pointer-events: none; }
+
+
+/* 水平胶囊里的页面标题在球内隐藏，改用独立的三字打字机标题 */
+.dynamic-island[data-edge="left"] .di-compact__page,
+.dynamic-island[data-edge="right"] .di-compact__page { display: none; }
+
+/* 表情 / 时间视图：球心居中并放大 */
+.dynamic-island[data-edge="left"] .di-pet,
+.dynamic-island[data-edge="right"] .di-pet {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 88px;
+	height: 36px;
+	transform: translate(-50%, -50%);
+	opacity: 0;
+	transition: opacity 0.25s ease;
+}
+.dynamic-island[data-edge="left"] .di-compact__clock,
+.dynamic-island[data-edge="right"] .di-compact__clock {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	display: block;
+	transform: translate(-50%, -50%);
+	justify-self: auto;
+	font-size: 18px;
+	font-weight: 700;
+	opacity: 0;
+	transition: opacity 0.25s ease;
+}
+
+/* 标题 / 歌名：三字一组的打字机视图 */
+.di-ball__title,
+.di-ball__song {
+	position: absolute;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 0 8px;
+	overflow: hidden;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.25s ease;
+}
+.di-ball__title-inner {
+	display: inline-block;
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--di-text);
+	white-space: nowrap;
+}
+.di-ball__song-inner {
+	display: inline-block;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--di-text);
+	white-space: nowrap;
+}
+.dynamic-island[data-edge="left"] .di-ball__title,
+.dynamic-island[data-edge="right"] .di-ball__title,
+.dynamic-island[data-edge="left"] .di-ball__song,
+.dynamic-island[data-edge="right"] .di-ball__song { display: flex; }
+
+/* 按 data-di-ball-view 只显示当前轮播项 */
+.dynamic-island[data-edge="left"][data-di-ball-view="title"] .di-ball__title,
+.dynamic-island[data-edge="right"][data-di-ball-view="title"] .di-ball__title,
+.dynamic-island[data-edge="left"][data-di-ball-view="pet"] .di-pet,
+.dynamic-island[data-edge="right"][data-di-ball-view="pet"] .di-pet,
+.dynamic-island[data-edge="left"][data-di-ball-view="time"] .di-compact__clock,
+.dynamic-island[data-edge="right"][data-di-ball-view="time"] .di-compact__clock,
+.dynamic-island[data-edge="left"][data-di-ball-view="song"] .di-ball__song,
+.dynamic-island[data-edge="right"][data-di-ball-view="song"] .di-ball__song {
+	opacity: 1;
+}
+
+/* 球内只保留播放波形，封面 / 唱歌脸 / 歌词让位给球内轮播 */
+.dynamic-island[data-edge="left"] .di-compact__cover,
+.dynamic-island[data-edge="right"] .di-compact__cover,
+.dynamic-island[data-edge="left"] .di-sing,
+.dynamic-island[data-edge="right"] .di-sing,
+.dynamic-island[data-edge="left"] .di-compact__lyric,
+.dynamic-island[data-edge="right"] .di-compact__lyric { display: none; }
+.dynamic-island[data-edge="left"] .di-compact__bars,
+.dynamic-island[data-edge="right"] .di-compact__bars {
+	position: absolute;
+	right: 10px;
+	bottom: 9px;
+	grid-column: auto;
+	grid-row: auto;
+	justify-self: auto;
+	opacity: 0;
+	pointer-events: none;
+	/* 播放格切走时立即隐藏：播放态的位置规则同时移除，
+	   若保留 opacity 过渡，波形会先跳回右下角再淡出 */
+	transition: none;
+}
+/* 只有播放符号那一格显示波形，其他视图不再挂右下角的小波形 */
+.dynamic-island[data-edge="left"][data-di-playing="true"][data-di-ball-view="play"] .di-compact__bars,
+.dynamic-island[data-edge="right"][data-di-playing="true"][data-di-ball-view="play"] .di-compact__bars {
+	opacity: 1;
+	pointer-events: auto;
+}
+/* 播放时表情格替换成居中的播放符号（波形） */
+.dynamic-island[data-edge="left"][data-di-ball-view="play"] .di-compact__bars,
+.dynamic-island[data-edge="right"][data-di-ball-view="play"] .di-compact__bars {
+	left: 50%;
+	top: 50%;
+	right: auto;
+	bottom: auto;
+	height: 32px;
+	gap: 4px;
+	transform: translate(-50%, -50%);
+}
+.dynamic-island[data-edge="left"][data-di-ball-view="play"] .di-compact__bar,
+.dynamic-island[data-edge="right"][data-di-ball-view="play"] .di-compact__bar {
+	width: 4px;
+	height: 26px;
+}
+
 /* ---------------------------------------------------------- 展开态 */
+/* 网格：水平贴边时菜单与按钮同排、面板在下方；侧边时面板一侧、菜单与按钮成竖列 */
 .di-expanded {
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-areas:
+		"nav actions"
+		"panels panels";
 	padding: 16px 12px 12px;
 	gap: 10px;
 }
-.dynamic-island[data-di-nav-bottom="true"] .di-expanded { flex-direction: column-reverse; }
+.dynamic-island[data-di-nav-bottom="true"] .di-expanded {
+	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"panels panels"
+		"nav actions";
+	padding: 12px 12px 16px;
+}
+.dynamic-island[data-edge="left"] .di-expanded,
+.dynamic-island[data-edge="right"] .di-expanded {
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto;
+	padding: 12px;
+}
+.dynamic-island[data-edge="left"] .di-expanded {
+	grid-template-areas:
+		"nav panels"
+		"actions panels";
+}
+.dynamic-island[data-edge="right"] .di-expanded {
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"panels nav"
+		"panels actions";
+}
 
 .di-nav {
+	grid-area: nav;
 	position: relative;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	justify-content: flex-start;
 	gap: 8px;
 	min-height: 40px;
 	padding: 0 8px;
 }
+
+/* 侧边竖排：菜单在上、功能按钮在下，共用吸附边这一列 */
+.dynamic-island[data-edge="left"] .di-nav,
+.dynamic-island[data-edge="right"] .di-nav {
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 4px;
+	min-height: 0;
+	/* 上下留一点空白作为展开态的拖拽手柄 */
+	padding: 8px 0;
+	align-self: start;
+}
+.dynamic-island[data-edge="left"] .di-nav__menu,
+.dynamic-island[data-edge="right"] .di-nav__menu {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+}
+.dynamic-island[data-edge="left"] .di-nav__right,
+.dynamic-island[data-edge="right"] .di-nav__right {
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	align-self: end;
+}
+.dynamic-island[data-edge="left"] .di-nav__actions,
+.dynamic-island[data-edge="right"] .di-nav__actions {
+	flex-direction: column;
+	gap: 4px;
+}
+.dynamic-island[data-edge="left"] .di-nav__pill,
+.dynamic-island[data-edge="right"] .di-nav__pill { left: 0; }
 
 .di-nav__pill {
 	position: absolute;
@@ -421,6 +618,7 @@
 
 /* 右侧功能按钮簇：文章 / 铭牌 / 设置（紧凑图标组）+ 搜索 */
 .di-nav__right {
+	grid-area: actions;
 	display: flex;
 	align-items: center;
 	gap: 2px;
@@ -470,8 +668,9 @@
 .di-nav__search-icon { width: 18px; height: 18px; }
 
 .di-panels {
+	grid-area: panels;
 	position: relative;
-	flex: 1 1 auto;
+	min-width: 0;
 	min-height: 0;
 }
 
@@ -905,219 +1104,6 @@
 .di-profile__tooltip-roll-strip { display: flex; flex-direction: column; will-change: transform; }
 .di-profile__tooltip-roll-strip > span { height: 1.2em; line-height: 1.2em; }
 
-/* ---------------------------------------------------------- 文章 */
-.di-panel--posts { display: flex; flex-direction: column; gap: 12px; padding: 4px 6px 2px; }
-
-/* 顶部信息条：左侧 Apple 活动环组合 + 数值图例，右侧分类列表，下方置顶文章 */
-.di-posts__top {
-	/* 环的数据色为图表用色（对齐 Apple 活动环的惯用三色），不随主题切换 */
-	--di-ring-1: #fa3358;
-	--di-ring-2: #9be13d;
-	--di-ring-3: #2cc9e8;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	flex: 0 0 auto;
-}
-
-/* 活动环：三环嵌套（外→内：文章/分类/标签），暗轨道 + 渐变值弧 + 圆角端帽 */
-.di-activity { flex: 0 0 auto; }
-.di-activity__svg { display: block; width: 104px; height: 104px; }
-.di-activity__track { fill: none; stroke-linecap: round; }
-.di-activity__track[data-di-ring-track="posts"] { stroke: var(--di-ring-1); opacity: 0.18; }
-.di-activity__track[data-di-ring-track="categories"] { stroke: var(--di-ring-2); opacity: 0.18; }
-.di-activity__track[data-di-ring-track="tags"] { stroke: var(--di-ring-3); opacity: 0.18; }
-.di-activity__value {
-	fill: none;
-	stroke-linecap: round;
-	transition: stroke-dasharray 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.di-ring-stop--1 { stop-color: var(--di-ring-1); }
-.di-ring-stop-bright--1 { stop-color: color-mix(in oklab, var(--di-ring-1) 58%, white); }
-.di-ring-stop--2 { stop-color: var(--di-ring-2); }
-.di-ring-stop-bright--2 { stop-color: color-mix(in oklab, var(--di-ring-2) 58%, white); }
-.di-ring-stop--3 { stop-color: var(--di-ring-3); }
-.di-ring-stop-bright--3 { stop-color: color-mix(in oklab, var(--di-ring-3) 58%, white); }
-
-/* 环的数值图例：色点 + 数值 + 名称，与三环一一对应 */
-.di-activity__metrics {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-	flex: 0 0 auto;
-}
-.di-activity__metric { display: inline-flex; align-items: center; gap: 7px; }
-.di-activity__dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
-.di-activity__dot[data-di-ring-dot="posts"] { background: var(--di-ring-1); }
-.di-activity__dot[data-di-ring-dot="categories"] { background: var(--di-ring-2); }
-.di-activity__dot[data-di-ring-dot="tags"] { background: var(--di-ring-3); }
-.di-activity__num {
-	font-size: 13px;
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-	line-height: 1;
-	min-width: 2ch;
-}
-.di-activity__label { font-size: 10px; color: var(--di-text-dim); }
-
-/* 分类列表：一个个独立卡片（对齐分类页样式），篇数徽标悬出卡片右上角 */
-.di-posts__cats {
-	flex: 1 1 auto;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.di-posts__cats-title {
-	font-size: 10px;
-	font-weight: 600;
-	color: var(--di-text-dim);
-	padding-left: 2px;
-}
-.di-posts__cats-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 10px 8px;
-}
-.di-posts__cat {
-	position: relative;
-	display: flex;
-	align-items: center;
-	min-height: 38px;
-	padding: 8px 12px;
-	border-radius: var(--radius-large);
-	background: var(--di-hover);
-	/* 黑白配色：描边与角标取文字色派生，不随 accent 变色 */
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--di-text) 22%, transparent);
-	color: var(--di-text);
-	text-decoration: none;
-	font-size: 12.5px;
-	font-weight: 600;
-	transition: background 0.15s ease, box-shadow 0.15s ease, translate 0.15s ease;
-}
-.di-posts__cat:hover {
-	background: var(--di-active);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--di-text) 42%, transparent);
-	translate: 0 -1px;
-}
-.di-posts__cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.di-posts__cat-count {
-	position: absolute;
-	top: -7px;
-	right: -6px;
-	padding: 1px 7px;
-	border-radius: 999px;
-	background: var(--di-surface-solid);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--di-text) 35%, transparent);
-	color: var(--di-text);
-	font-size: 10px;
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-	line-height: 1.4;
-}
-
-/* 贴左 / 右边（竖版窄条）：文章面板改纵向排——环与图例一行在上，分类卡片整行铺在下，不再截断 */
-.dynamic-island[data-edge="left"] .di-posts__top,
-.dynamic-island[data-edge="right"] .di-posts__top {
-	flex-direction: column;
-	align-items: stretch;
-	gap: 10px;
-}
-.dynamic-island[data-edge="left"] .di-activity,
-.dynamic-island[data-edge="right"] .di-activity {
-	/* 竖版下 .di-posts__top 是 stretch 的纵向 flex：环会被拉满整行贴左，
-	   这里按自身宽度居中（图例仍整行左起） */
-	align-self: center;
-}
-.dynamic-island[data-edge="left"] .di-activity__metrics,
-.dynamic-island[data-edge="right"] .di-activity__metrics {
-	flex-direction: row;
-	gap: 14px;
-	margin-top: 2px;
-}
-.dynamic-island[data-edge="left"] .di-posts__cats-list,
-.dynamic-island[data-edge="right"] .di-posts__cats-list {
-	/* 一行两个 */
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	max-height: none;
-}
-
-/* 文章卡片：封面铺满、文字压在图上，一行三张，比例贴 16:10 */
-.di-cards {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	flex: 0 0 auto;
-}
-.di-cards__row {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 7px;
-}
-.di-card {
-	position: relative;
-	display: block;
-	aspect-ratio: 16 / 10;
-	border-radius: 10px;
-	overflow: hidden;
-	background: var(--di-hover);
-	color: #fff;
-	text-decoration: none;
-}
-.di-card__img {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.di-card:hover .di-card__img { transform: scale(1.05); }
-.di-card__shade {
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(to top, rgb(0 0 0 / 80%) 0%, rgb(0 0 0 / 28%) 58%, rgb(0 0 0 / 4%) 100%);
-}
-.di-card__body { position: absolute; inset: auto 8px 7px; display: flex; flex-direction: column; gap: 2px; }
-/* 标题行：红色置顶角标 + 单行标题，超出省略 */
-.di-card__headline {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	min-width: 0;
-}
-.di-card__pin {
-	/* 置顶标记的语义红色，不随主题/accent 变化 */
-	flex: 0 0 auto;
-	padding: 1px 5px;
-	border-radius: 4px;
-	background: #e5484d;
-	color: #fff;
-	font-size: 9px;
-	font-weight: 700;
-	line-height: 1.4;
-}
-.di-card__title {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 11px;
-	font-weight: 600;
-	line-height: 1.32;
-	text-shadow: 0 1px 3px rgb(0 0 0 / 50%);
-}
-.di-card__meta { font-size: 9px; color: rgb(255 255 255 / 74%); }
-/* 没封面时退回纯文字卡片，不再压一层黑底 */
-.di-card--text { background: var(--di-hover); }
-.di-card--text .di-card__shade { display: none; }
-.di-card--text .di-card__title { color: var(--di-text); text-shadow: none; }
-.di-card--text .di-card__meta { color: var(--di-text-dim); }
-
 /* ---------------------------------------------------------- 导航 */
 /* 列表 + 卡片：分组标题带左侧竖杠、可展开收缩（动效对齐工具导航页），
    跳转页面的链接全部渲染成卡片网格 */
@@ -1209,13 +1195,14 @@
 		opacity var(--di-links-fade-in) linear 80ms,
 		visibility 0s;
 }
-/* 卡片网格：auto-fill 定宽列（104–128px）响应式换行，卡片不铺满整行；
+/* 卡片网格：水平贴边时按可用宽度自适应换行；贴侧边时固定一行三个；
    展开后内容下沉 + 失焦，落位带一点过冲（"沉"进张开的位置） */
 .di-links__card-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(104px, 128px));
 	gap: 8px;
-	padding: 2px 0 6px;
+	/* 左右留出 4px：卡片悬停放大（scale 1.02）时不触发面板横向滚动条 */
+	padding: 2px 4px 6px;
 	translate: 0 var(--di-links-content-lift);
 	filter: blur(var(--di-links-content-blur));
 	transition:
@@ -1310,14 +1297,31 @@
 	font-size: 0;
 	padding: 0 10px;
 }
-.dynamic-island[data-edge="left"] .di-nav__menu-icon,
-.dynamic-island[data-edge="right"] .di-nav__menu-icon {
-	width: 16px;
+.dynamic-island[data-edge="left"] .di-nav__menu-item .di-nav__menu-icon,
+.dynamic-island[data-edge="right"] .di-nav__menu-item .di-nav__menu-icon {
+	width: 22px;
+	height: 22px;
 	margin-right: 0;
+}
+.dynamic-island[data-edge="left"] .di-nav__menu-item .di-nav__menu-icon svg,
+.dynamic-island[data-edge="right"] .di-nav__menu-item .di-nav__menu-icon svg {
+	width: 22px;
+	height: 22px;
+	flex: 0 0 22px;
 }
 .dynamic-island[data-edge="left"] .di-nav__menu-item.is-selected .di-nav__menu-icon,
 .dynamic-island[data-edge="right"] .di-nav__menu-item.is-selected .di-nav__menu-icon {
 	visibility: hidden;
+}
+.dynamic-island[data-edge="left"] .di-nav__action-icon,
+.dynamic-island[data-edge="right"] .di-nav__action-icon {
+	width: 22px;
+	height: 22px;
+}
+.dynamic-island[data-edge="left"] .di-nav__search-icon,
+.dynamic-island[data-edge="right"] .di-nav__search-icon {
+	width: 22px;
+	height: 22px;
 }
 .di-menu-panel { display: none; }
 .dynamic-island[data-di-menu-open] .di-menu-panel { display: block; }
@@ -1383,8 +1387,13 @@
 	height: 100%;
 }
 .di-nav__menu-icon-glyph svg { width: 16px; height: 16px; }
+.dynamic-island[data-edge="left"] .di-nav__menu-icon-glyph svg,
+.dynamic-island[data-edge="right"] .di-nav__menu-icon-glyph svg {
+	width: 22px;
+	height: 22px;
+}
 .di-nav__menu-icon-glyph--next { opacity: 0; }
-/* 带二级的项右侧箭头：悬停展开子列表时翻转朝上 */
+/* 带二级的项右侧箭头：只在顶部横排显示，侧边和吸底不占图标列宽 */
 .di-nav__menu-arrow {
 	width: 13px;
 	height: 13px;
@@ -1393,6 +1402,11 @@
 	transition:
 		rotate 0.28s cubic-bezier(0.22, 1, 0.36, 1),
 		color 0.25s ease;
+}
+.dynamic-island[data-edge="left"] .di-nav__menu-arrow,
+.dynamic-island[data-edge="right"] .di-nav__menu-arrow,
+.dynamic-island[data-di-nav-bottom="true"] .di-nav__menu-arrow {
+	display: none;
 }
 .di-nav__menu-item.is-open .di-nav__menu-arrow {
 	rotate: 180deg;
@@ -1404,6 +1418,15 @@
 	position: absolute;
 	inset: 0;
 	pointer-events: auto;
+	/* 卡片悬停放大只允许纵向滚动，横向溢出直接裁掉，避免出现横向滚动条 */
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+}
+/* 侧边窄条：面板高度按三行卡片封顶，第四行起才出现纵向滚动条 */
+.dynamic-island[data-edge="left"] .di-menu-panel,
+.dynamic-island[data-edge="right"] .di-menu-panel {
+	max-height: 340px;
 }
 .di-menu-panel__group { display: none; }
 .di-menu-panel__group.is-active { display: block; }
@@ -1412,6 +1435,11 @@
 	translate: 0 0;
 	filter: none;
 	padding-top: 6px;
+}
+/* 侧边窄条：固定一行三个，超过三个换行；岛宽已按三列卡片调整 */
+.dynamic-island[data-edge="left"] .di-menu-panel__group .di-links__card-grid,
+.dynamic-island[data-edge="right"] .di-menu-panel__group .di-links__card-grid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 /* ---------------------------------------------------------- 音乐 */
@@ -1462,7 +1490,15 @@
 .di-music__controls svg { width: 18px; height: 18px; }
 
 /* ---------------------------------------------------------- 设置 */
-.di-panel--settings { display: flex; flex-direction: column; gap: 8px; padding: 4px 6px; }
+.di-panel--settings {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 4px 6px;
+	/* 展开公告后内容可能超过岛的可视高度：面板内部滚动，标题与设置卡不被裁掉 */
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
 
 /* 顶栏：左侧日期时间，右侧齿轮（对齐 iOS 控制中心的顶部布局） */
 .di-settings__head {
@@ -1499,120 +1535,48 @@
 .di-settings__gear:hover { background: var(--di-active); transform: rotate(45deg); }
 .di-settings__gear svg { width: 17px; height: 17px; }
 
-/* 公告折叠卡：头部点击展开 / 收起，列表直接铺在卡面，不套卡片 */
-.di-notice-card {
+/* 设置卡：2 列网格；动效控制较宽，整行铺开；贴侧边时收成单列 */
+.di-settings__grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
 	flex: 0 0 auto;
-	overflow: hidden;
-	border-radius: var(--radius-large);
-	background: var(--di-hover);
 }
-.di-notice-card__head {
+.di-setting-card {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	width: 100%;
-	padding: 10px 12px;
-	border: 0;
-	background: transparent;
-	color: var(--di-text);
-	font: inherit;
-	font-size: 12px;
-	font-weight: 600;
-	text-align: left;
-	cursor: pointer;
+	min-width: 0;
+	padding: 9px 10px;
+	border-radius: var(--radius-large);
+	background: var(--di-hover);
 }
-.di-notice-card__head-icon { width: 16px; height: 16px; flex: 0 0 16px; color: var(--di-text-dim); }
-.di-notice-card__head-title {
+.di-setting-card--wide { grid-column: 1 / -1; }
+.dynamic-island[data-edge="left"] .di-settings__grid,
+.dynamic-island[data-edge="right"] .di-settings__grid {
+	grid-template-columns: 1fr;
+}
+.di-setting-card__icon {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	flex: 0 0 28px;
+	color: var(--di-text);
+}
+.di-setting-card__icon svg { width: 22px; height: 22px; }
+.di-setting-card__title {
 	flex: 1 1 auto;
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.di-notice-card__chevron {
-	width: 15px;
-	height: 15px;
-	flex: 0 0 15px;
-	color: var(--di-text-dim);
-	transition: rotate 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.di-notice-card[data-open] .di-notice-card__chevron { rotate: 180deg; }
-.di-notice-card__body {
-	display: grid;
-	grid-template-rows: 1fr;
-	transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.di-notice-card:not([data-open]) .di-notice-card__body { grid-template-rows: 0fr; }
-.di-notice-card__body-inner { min-height: 0; overflow: hidden; }
-.di-notice-card__list {
-	margin: 0;
-	padding: 0 12px 10px;
-	list-style: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-/* 设置行：左侧文字标签，右侧控件 */
-.di-settings__row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	flex: 0 0 auto;
-	padding: 7px 10px;
-	border-radius: var(--radius-large);
-	background: var(--di-hover);
-}
-.di-settings__row-label {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	font-size: 11.5px;
-	font-weight: 600;
-	color: var(--di-text);
-}
-.di-settings__row-icon { width: 15px; height: 15px; flex: 0 0 15px; opacity: 0.9; }
-.di-settings__notice-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	padding: 5px 8px;
-	border-radius: 8px;
-	color: var(--di-text);
-	font-size: 11.5px;
-	transition: background 0.15s ease;
-}
-a.di-settings__notice-row { text-decoration: none; }
-a.di-settings__notice-row:hover { background: var(--di-active); }
-.di-settings__notice-tag {
-	flex: 0 0 auto;
-	padding: 2px 6px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--di-accent) 20%, transparent);
-	color: var(--di-accent);
-	font-size: 9.5px;
+	font-size: 12px;
 	font-weight: 700;
 	line-height: 1.2;
-}
-.di-settings__notice-title {
-	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-weight: 600;
-}
-.di-settings__notice-time {
-	margin-left: auto;
-	flex: 0 0 auto;
-	font-size: 9.5px;
-	color: var(--di-text-dim);
-	font-variant-numeric: tabular-nums;
 }
 
-/* 分段切换：左标签右控件，视觉对齐导航工具面板的主题滑块（图二样式） */
+/* 分段切换：沿用原设置行的胶囊按钮，放在卡片右侧 */
 .di-settings__segment {
 	position: relative;
 	display: flex;
@@ -1662,12 +1626,113 @@ a.di-settings__notice-row:hover { background: var(--di-active); }
 /* 主题段三格：滑块位置由根节点 data-di-theme（light/dark/system）驱动 */
 .dynamic-island[data-di-theme="dark"] .di-settings__segment--theme .di-settings__segment-thumb { --di-seg-index: 1; }
 .dynamic-island[data-di-theme="system"] .di-settings__segment--theme .di-settings__segment-thumb { --di-seg-index: 2; }
-/* 展开方式段两格：由 data-di-expand-mode（hover/click）驱动 */
+/* 展开方式段两格：按钮顺序为点击 / 悬停，由 data-di-expand-mode 驱动 */
 .di-settings__segment--mode .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
-.dynamic-island[data-di-expand-mode="click"] .di-settings__segment--mode .di-settings__segment-thumb { --di-seg-index: 1; }
+.dynamic-island[data-di-expand-mode="hover"] .di-settings__segment--mode .di-settings__segment-thumb { --di-seg-index: 1; }
 /* 音乐盒子段两格：由 data-di-music-box（true/false）驱动 */
 .di-settings__segment--music-box .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
 .dynamic-island[data-di-music-box="false"] .di-settings__segment--music-box .di-settings__segment-thumb { --di-seg-index: 1; }
+
+/* 公告：每条一张圆角卡片，点击展开正文 */
+.di-settings__notices {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 0 0 auto;
+	padding-top: 2px;
+}
+.di-settings__notices-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-left: 2px;
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--di-text-dim);
+}
+.di-settings__notices-head svg { width: 13px; height: 13px; }
+.di-notice {
+	flex: 0 0 auto;
+	border-radius: var(--radius-large);
+	background: var(--di-hover);
+	overflow: hidden;
+	transition: background 0.15s ease;
+}
+.di-notice:hover { background: var(--di-active); }
+.di-notice__head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 8px 12px;
+	border: 0;
+	background: transparent;
+	color: var(--di-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.di-notice__tag {
+	flex: 0 0 auto;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--di-accent) 18%, transparent);
+	color: var(--di-accent);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 1.4;
+}
+.di-notice__title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11.5px;
+	font-weight: 600;
+}
+.di-notice__time {
+	flex: 0 0 auto;
+	font-size: 9.5px;
+	color: var(--di-text-dim);
+	font-variant-numeric: tabular-nums;
+}
+.di-notice__chevron {
+	width: 14px;
+	height: 14px;
+	flex: 0 0 14px;
+	color: var(--di-text-dim);
+	transition: rotate 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.di-notice[data-open] .di-notice__chevron { rotate: 180deg; }
+.di-notice__body {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.di-notice[data-open] .di-notice__body { grid-template-rows: 1fr; }
+.di-notice__body-inner { min-height: 0; overflow: hidden; }
+.di-notice__content {
+	margin: 0;
+	padding: 0 12px 8px;
+	font-size: 11px;
+	line-height: 1.55;
+	color: var(--di-text-dim);
+}
+.di-notice__link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 12px 10px;
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--di-active);
+	color: var(--di-text);
+	font-size: 10px;
+	font-weight: 600;
+	text-decoration: none;
+}
+.di-notice__link-icon { width: 11px; height: 11px; }
 
 /* 音乐盒子关闭：隐藏左下角悬浮播放器（MusicPlayer，全局渲染在 Layout） */
 .music-box-off .music-player-widget { display: none !important; }
@@ -1683,12 +1748,12 @@ a.di-settings__notice-row:hover { background: var(--di-active); }
 	.di-compact__bar,
 	.di-music__viz-bar,
 	.di-settings__segment-thumb,
-	.di-settings__notice-row,
 	.di-links__card-name,
 	.di-links__card-arrow,
 	.di-links__card-grid,
-	.di-notice-card__body,
-	.di-notice-card__chevron,
+	.di-notice,
+	.di-notice__body,
+	.di-notice__chevron,
 	.di-nav__menu-icon-float { transition-duration: 0.01ms !important; }
 	/* 歌名滑动是纯循环装饰：降低动态偏好下直接停在开头，靠省略号提示截断 */
 	.di-compact__lyric.is-scrolling .di-compact__lyric-inner {

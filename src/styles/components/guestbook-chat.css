@@ -985,45 +985,145 @@ html:has(.guestbook-page) {
 	transform: scale(0.92);
 }
 
+.guestbook-message__editor {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	width: min(32rem, 68vw);
+}
+
 .guestbook-message__edit-input {
 	display: block;
-	width: min(32rem, 68vw);
-	min-width: 12rem;
-	min-height: 6rem;
-	resize: vertical;
-	padding: var(--space-2);
-	border: 1px solid currentColor;
-	border-radius: var(--radius-small);
+	width: 100%;
+	min-height: 2.75rem;
+	max-height: 12rem;
+	resize: none;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
 	background: transparent;
 	color: inherit;
 	font: inherit;
+	font-size: 0.95rem;
 	line-height: 1.6;
+	outline: 0;
+	overflow-y: auto;
+}
+
+.guestbook-message__edit-input::placeholder {
+	color: color-mix(in srgb, currentColor 55%, transparent);
 }
 
 .guestbook-message__edit-actions {
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-1);
-	margin-top: var(--space-2);
+	gap: var(--space-2);
 }
 
-.guestbook-message__edit-actions > span {
-	margin-right: auto;
+.guestbook-message__edit-tools {
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+	flex: 0 0 auto;
+}
+
+.guestbook-message__edit-tool {
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: color-mix(in srgb, currentColor 62%, transparent);
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.guestbook-message__edit-tool:hover,
+.guestbook-message__edit-tool.is-active {
+	background: var(--btn-plain-bg-hover);
+	color: inherit;
+}
+
+.guestbook-message__edit-tool:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.guestbook-message__edit-count {
+	margin-left: auto;
 	font-size: 0.7rem;
-	opacity: 0.72;
+	color: color-mix(in srgb, currentColor 55%, transparent);
+	white-space: nowrap;
 }
 
-.guestbook-message__edit-actions button {
+.guestbook-message__edit-buttons {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex: 0 0 auto;
+}
+
+.guestbook-message__edit-cancel,
+.guestbook-message__edit-save {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-1);
-	min-height: var(--control-size);
-	padding: 0 var(--space-2);
-	border: 1px solid currentColor;
-	border-radius: var(--radius-small);
-	background: transparent;
+	justify-content: center;
+	gap: 0.35rem;
+	height: 2.2rem;
+	padding: 0 0.95rem;
+	border: 0;
+	border-radius: 0.65rem;
+	font: inherit;
+	font-size: 0.82rem;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		opacity 150ms ease;
+}
+
+.guestbook-message__edit-cancel {
+	background: color-mix(in srgb, currentColor 9%, transparent);
+	color: color-mix(in srgb, currentColor 82%, transparent);
+}
+
+.guestbook-message__edit-cancel:hover {
+	background: color-mix(in srgb, currentColor 14%, transparent);
 	color: inherit;
+}
+
+.guestbook-message__edit-save {
+	padding: 0 1.1rem;
+	background: #7ea6f8;
+	color: #fff;
+}
+
+.guestbook-message__edit-save:hover {
+	background: #92b5fb;
+}
+
+.guestbook-message__edit-cancel:disabled,
+.guestbook-message__edit-save:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.guestbook-message__edit-file {
+	display: none;
+}
+
+.guestbook-message__editor .guestbook-message__edit-emojis {
+	right: auto;
+	bottom: calc(2.2rem + var(--space-3));
+	left: 0;
+	width: min(24rem, 100%);
 }
 
 .guestbook-message__meta {
@@ -1977,9 +2077,8 @@ html:has(.guestbook-page) {
 		padding-bottom: var(--space-1);
 	}
 
-	.guestbook-message__edit-input {
+	.guestbook-message__editor {
 		width: min(68vw, 24rem);
-		min-width: 10rem;
 	}
 
 	/* 留言页隐藏底部 dock，输入条直接贴底，不再预留它的高度 */
@@ -2198,6 +2297,37 @@ html:has(.guestbook-page) {
 	.guestbook-chat__mobile-action:hover,
 	.guestbook-chat__mobile-action:focus-visible {
 		background: var(--guestbook-editor-hover);
+	}
+}
+
+@media (max-width: 480px) {
+	.guestbook-message__edit-actions,
+	.guestbook-message__edit-buttons {
+		gap: var(--space-1);
+	}
+
+	.guestbook-message__edit-tools {
+		gap: 0;
+	}
+
+	.guestbook-message__edit-tool {
+		width: 1.75rem;
+		height: 1.75rem;
+	}
+
+	.guestbook-message__edit-count {
+		font-size: 0.64rem;
+	}
+
+	.guestbook-message__edit-cancel,
+	.guestbook-message__edit-save {
+		height: 2rem;
+		padding: 0 0.7rem;
+		font-size: 0.76rem;
+	}
+
+	.guestbook-message__edit-save {
+		padding: 0 0.8rem;
 	}
 }
 

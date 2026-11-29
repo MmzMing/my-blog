@@ -2,6 +2,7 @@
 import {
 	Check,
 	Copy,
+	ImagePlus,
 	Laptop,
 	LoaderCircle,
 	MapPin,
@@ -9,13 +10,24 @@ import {
 	Pencil,
 	Reply,
 	RotateCcw,
+	Smile,
 	Trash2,
 	X,
 } from "lucide-svelte";
+import { commentConfig } from "@/config/commentConfig";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import type { GuestbookChatMessage } from "@/types/guestbook-chat";
-import { getGuestbookInitials } from "@/utils/guestbook-chat";
+import type {
+	GuestbookChatMessage,
+	GuestbookEmojiPack,
+} from "@/types/guestbook-chat";
+import {
+	getGuestbookInitials,
+	getGuestbookTextLength,
+	loadGuestbookEmojiPacks,
+	uploadGuestbookImage,
+	WALINE_INLINE_IMAGE_SIZE_LIMIT,
+} from "@/utils/guestbook-chat";
 import {
 	renderGuestbookMessage,
 	renderGuestbookQuotePreview,
@@ -67,6 +79,35 @@ let {
 
 let copied = $state(false);
 
+const EDIT_MAX_LENGTH = 300;
+const EDIT_MAX_REMOTE_IMAGE_SIZE = 5 * 1024 * 1024;
+const EDIT_TEXTAREA_MAX_HEIGHT = 192;
+const editEmojiSources = commentConfig.waline?.emoji ?? [];
+const editImageUploadURL = commentConfig.waline?.imageUploadURL ?? "";
+const editMaxImageSize = editImageUploadURL
+	? EDIT_MAX_REMOTE_IMAGE_SIZE
+	: WALINE_INLINE_IMAGE_SIZE_LIMIT;
+const editSupportedImageTypes = new Set([
+	"image/png",
+	"image/jpeg",
+	"image/gif",
+	"image/webp",
+]);
+
+let editTextarea = $state<HTMLTextAreaElement | null>(null);
+let editEmojiTrigger = $state<HTMLButtonElement | null>(null);
+let editEmojiPanel = $state<HTMLDivElement | null>(null);
+let editImageInput = $state<HTMLInputElement | null>(null);
+let showEditEmojiPicker = $state(false);
+let editEmojiPacks = $state<GuestbookEmojiPack[]>([]);
+let editActiveEmojiPackIndex = $state(0);
+let editEmojiLoading = $state(false);
+let editEmojiError = $state("");
+let editUploading = $state(false);
+const editActiveEmojiPack = $derived(
+	editEmojiPacks[editActiveEmojiPackIndex] ?? null,
+);
+
 const quotePreview = $derived(
 	referencedMessage
 		? renderGuestbookQuotePreview(referencedMessage.body)
@@ -83,7 +124,146 @@ async function copyMessage() {
 		onCopyError(i18n(I18nKey.gbCopyFailed));
 	}
 }
+
+function resizeEditTextarea() {
+	if (!editTextarea) return;
+	const cssMax = Number.parseFloat(getComputedStyle(editTextarea).maxHeight);
+	editTextarea.style.height = "auto";
+	editTextarea.style.height = `${Math.min(
+		editTextarea.scrollHeight,
+		Number.isFinite(cssMax) ? cssMax : EDIT_TEXTAREA_MAX_HEIGHT,
+	)}px`;
+}
+
+function handleEditInput(event: Event) {
+	onEditDraftChange((event.currentTarget as HTMLTextAreaElement).value);
+	resizeEditTextarea();
+}
+
+function insertEditContent(content: string) {
+	const textarea = editTextarea;
+	if (!textarea) {
+		const nextDraft = `${editDraft}${content}`;
+		if (getGuestbookTextLength(nextDraft) > EDIT_MAX_LENGTH) {
+			onCopyError(
+				i18n(I18nKey.gbMsgMaxLength).replace("{max}", String(EDIT_MAX_LENGTH)),
+			);
+			return;
+		}
+		onEditDraftChange(nextDraft);
+		return;
+	}
+	const start = textarea.selectionStart;
+	const end = textarea.selectionEnd;
+	const nextDraft = `${editDraft.slice(0, start)}${content}${editDraft.slice(end)}`;
+	if (getGuestbookTextLength(nextDraft) > EDIT_MAX_LENGTH) {
+		onCopyError(
+			i18n(I18nKey.gbMsgMaxLength).replace("{max}", String(EDIT_MAX_LENGTH)),
+		);
+		return;
+	}
+	onEditDraftChange(nextDraft);
+	void tick().then(() => {
+		if (!editTextarea) return;
+		editTextarea.focus();
+		editTextarea.setSelectionRange(
+			start + content.length,
+			start + content.length,
+		);
+		resizeEditTextarea();
+	});
+}
+
+async function loadEditEmojis() {
+	if (editEmojiLoading) return;
+	editEmojiLoading = true;
+	editEmojiError = "";
+	try {
+		editEmojiPacks = await loadGuestbookEmojiPacks(editEmojiSources);
+		editActiveEmojiPackIndex = 0;
+	} catch (error) {
+		editEmojiError =
+			error instanceof Error ? error.message : i18n(I18nKey.gbEmojiLoadFailed);
+	} finally {
+		editEmojiLoading = false;
+	}
+}
+
+function toggleEditEmojiPicker() {
+	showEditEmojiPicker = !showEditEmojiPicker;
+	if (showEditEmojiPicker && editEmojiPacks.length === 0) void loadEditEmojis();
+}
+
+function insertEditEmoji(emoji: GuestbookEmojiPack["items"][number]) {
+	insertEditContent(`![${emoji.key}](${emoji.url})`);
+	showEditEmojiPicker = false;
+}
+
+function openEditImagePicker() {
+	showEditEmojiPicker = false;
+	editImageInput?.click();
+}
+
+async function handleEditImageSelection(event: Event) {
+	const input = event.currentTarget as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (!file) return;
+	if (!editSupportedImageTypes.has(file.type)) {
+		onCopyError(i18n(I18nKey.gbImageTypeUnsupported));
+		return;
+	}
+	if (file.size > editMaxImageSize) {
+		onCopyError(
+			i18n(
+				editImageUploadURL
+					? I18nKey.gbImageTooLarge
+					: I18nKey.gbImageTooLargeInline,
+			),
+		);
+		return;
+	}
+
+	editUploading = true;
+	try {
+		const url = await uploadGuestbookImage(file, editImageUploadURL);
+		const name = file.name
+			.replace(/\.[^.]+$/u, "")
+			.replace(/[[\]]/gu, "")
+			.trim();
+		insertEditContent(`![${name || i18n(I18nKey.image)}](${url})`);
+	} catch (error) {
+		onCopyError(
+			error instanceof Error
+				? error.message
+				: i18n(I18nKey.gbImageUploadFailed),
+		);
+	} finally {
+		editUploading = false;
+	}
+}
+
+function handleEditWindowPointerdown(event: PointerEvent) {
+	if (!showEditEmojiPicker) return;
+	const target = event.target;
+	if (!(target instanceof Node)) return;
+	if (editEmojiTrigger?.contains(target) || editEmojiPanel?.contains(target)) {
+		return;
+	}
+	showEditEmojiPicker = false;
+}
+
+$effect(() => {
+	if (!isEditing) {
+		showEditEmojiPicker = false;
+		return;
+	}
+	editDraft;
+	void tick().then(() => resizeEditTextarea());
+});
 </script>
+
+<svelte:window onpointerdown={handleEditWindowPointerdown} />
 
 <article
 	id={`guestbook-message-${message.id}`}
@@ -176,37 +356,142 @@ async function copyMessage() {
 		<div class="guestbook-message__bubble-row">
 			<div class="guestbook-message__bubble">
 				{#if isEditing}
-					<textarea
-						class="guestbook-message__edit-input"
-						value={editDraft}
-						oninput={(event) => onEditDraftChange(event.currentTarget.value)}
-						maxlength="300"
-						rows="4"
-						disabled={isMutating}
-						aria-label={i18n(I18nKey.gbEditMessageWithName).replace(
-							"{nick}",
-							message.nick,
-						)}
-					></textarea>
-					<div class="guestbook-message__edit-actions">
-						<span>{i18n(I18nKey.gbCharCount)
-							.replace("{count}", String(editDraft.length))
-							.replace("{max}", "300")}</span>
-						<button type="button" onclick={onEditCancel} disabled={isMutating}>
-							<X size={14} aria-hidden="true" />{i18n(I18nKey.cancel)}
-						</button>
-						<button
-							type="button"
-							onclick={() => onEditSave(message)}
+					<div class="guestbook-message__editor">
+						<textarea
+							bind:this={editTextarea}
+							class="guestbook-message__edit-input"
+							value={editDraft}
+							oninput={handleEditInput}
+							rows="1"
 							disabled={isMutating}
-						>
-							{#if isMutating}
-								<LoaderCircle class="is-spinning" size={14} aria-hidden="true" />
-							{:else}
-								<Check size={14} aria-hidden="true" />
-							{/if}
-							{isMutating ? i18n(I18nKey.saving) : i18n(I18nKey.save)}
-						</button>
+							aria-label={i18n(I18nKey.gbEditMessageWithName).replace(
+								"{nick}",
+								message.nick,
+							)}
+						></textarea>
+						<div class="guestbook-message__edit-actions">
+							<div class="guestbook-message__edit-tools">
+								<button
+									bind:this={editEmojiTrigger}
+									type="button"
+									class="guestbook-message__edit-tool"
+									class:is-active={showEditEmojiPicker}
+									onclick={toggleEditEmojiPicker}
+									aria-label={i18n(I18nKey.gbEmojiAria)}
+									aria-expanded={showEditEmojiPicker}
+									aria-controls={`guestbook-edit-emoji-${message.id}`}
+									data-tooltip={i18n(I18nKey.emoji)}
+									disabled={isMutating}
+								>
+									<Smile size={18} aria-hidden="true" />
+								</button>
+								<button
+									type="button"
+									class="guestbook-message__edit-tool"
+									onclick={openEditImagePicker}
+									aria-label={i18n(I18nKey.gbUploadImageAria)}
+									data-tooltip={i18n(I18nKey.image)}
+									disabled={isMutating || editUploading}
+								>
+									{#if editUploading}
+										<LoaderCircle class="is-spinning" size={18} aria-hidden="true" />
+									{:else}
+										<ImagePlus size={18} aria-hidden="true" />
+									{/if}
+								</button>
+							</div>
+							<span class="guestbook-message__edit-count"
+								>{i18n(I18nKey.gbCharCount)
+									.replace("{count}", String(getGuestbookTextLength(editDraft)))
+									.replace("{max}", String(EDIT_MAX_LENGTH))}</span
+							>
+							<div class="guestbook-message__edit-buttons">
+								<button
+									type="button"
+									class="guestbook-message__edit-cancel"
+									onclick={onEditCancel}
+									disabled={isMutating}
+								>
+									{i18n(I18nKey.cancel)}
+								</button>
+								<button
+									type="button"
+									class="guestbook-message__edit-save"
+									onclick={() => onEditSave(message)}
+									disabled={isMutating}
+								>
+									{#if isMutating}
+										<LoaderCircle class="is-spinning" size={14} aria-hidden="true" />
+									{/if}
+									{isMutating ? i18n(I18nKey.saving) : i18n(I18nKey.save)}
+								</button>
+							</div>
+						</div>
+						<input
+							bind:this={editImageInput}
+							class="guestbook-message__edit-file"
+							type="file"
+							accept="image/png,image/jpeg,image/gif,image/webp"
+							onchange={handleEditImageSelection}
+							tabindex="-1"
+							aria-hidden="true"
+						/>
+						{#if showEditEmojiPicker}
+							<div
+								bind:this={editEmojiPanel}
+								id={`guestbook-edit-emoji-${message.id}`}
+								class="guestbook-composer__emojis guestbook-message__edit-emojis"
+								role="dialog"
+								aria-label={i18n(I18nKey.gbWalineEmojiAria)}
+							>
+								{#if editEmojiLoading}
+									<div class="guestbook-composer__emoji-state" role="status">
+										<LoaderCircle class="is-spinning" size={18} aria-hidden="true" />{i18n(I18nKey.gbLoadingEmoji)}
+									</div>
+								{:else if editEmojiError}
+									<div class="guestbook-composer__emoji-state" role="alert">
+										<span>{editEmojiError}</span>
+										<button type="button" onclick={() => void loadEditEmojis()}>
+											{i18n(I18nKey.retry)}
+										</button>
+									</div>
+								{:else if editActiveEmojiPack}
+									<div
+										class="guestbook-composer__emoji-tabs"
+										role="tablist"
+										aria-label={i18n(I18nKey.gbEmojiPacksAria)}
+									>
+										{#each editEmojiPacks as pack, index}
+											<button
+												type="button"
+												role="tab"
+												aria-selected={editActiveEmojiPackIndex === index}
+												class:is-active={editActiveEmojiPackIndex === index}
+												onclick={() => (editActiveEmojiPackIndex = index)}
+												title={pack.name}
+											>
+												<img src={pack.icon} alt={pack.name} loading="lazy" />
+											</button>
+										{/each}
+									</div>
+									<div class="guestbook-composer__emoji-grid">
+										{#each editActiveEmojiPack.items as emoji}
+											<button
+												type="button"
+												onclick={() => insertEditEmoji(emoji)}
+												aria-label={i18n(I18nKey.gbInsertEmojiAria).replace(
+													"{key}",
+													emoji.key,
+												)}
+												title={emoji.key}
+											>
+												<img src={emoji.url} alt="" loading="lazy" />
+											</button>
+										{/each}
+									</div>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				{:else}
 					<div class="guestbook-message__body">{@html renderedBody}</div>

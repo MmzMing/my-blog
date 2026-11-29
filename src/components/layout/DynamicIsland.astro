@@ -12,14 +12,7 @@ import { LinkPresets } from "@/constants/link-presets";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import type { NavBarLink } from "@/types/config";
-import {
-	getCategoryList,
-	getSortedPosts,
-	getTagList,
-} from "@/utils/content-utils";
-import { buildCoverImage, COVER_IMAGE_WIDTH } from "@/utils/cover-image";
-import { processCoverImageSync } from "@/utils/image-utils";
-import { getFileDirFromPath, url } from "@/utils/url-utils";
+import { url } from "@/utils/url-utils";
 
 import "@/styles/layout/dynamic-island.css";
 
@@ -27,16 +20,10 @@ import "@/styles/layout/dynamic-island.css";
  * 灵动岛：桌面端持久化导航，收起时贴屏幕边缘呈胶囊，悬停 / 点击展开为信息面板。
  * 面板数据全部构建期就绪，运行时只读本地 JSON 与公开统计接口。
  */
-const posts = await getSortedPosts();
-const tags = await getTagList();
-const categories = await getCategoryList();
-
-// 公告：旧导航栏弹窗在桌面端被灵动岛取代后无法触达，改为设置面板顶部的列表
+// 公告：旧导航栏弹窗在桌面端被灵动岛取代后无法触达，改为设置面板里的圆角卡片列表
 const noticeItems = announcementConfig.items
 	.slice()
 	.sort((a, b) => b.sort - a.sort);
-// 面板卡片一行三张
-const pinnedPosts = posts.filter((post) => post.data.pinned).slice(0, 3);
 
 // 全部导航跳转：合并一级项与其子菜单，动态页开关已在 navBarConfig 中处理
 interface IslandLink {
@@ -89,16 +76,13 @@ const tabs = [
 		icon: "material-symbols:person",
 	},
 	{
-		key: "posts",
-		label: i18n(I18nKey.navPosts),
-		icon: "material-symbols:article",
-	},
-	{
 		key: "settings",
 		label: i18n(I18nKey.islandSettings),
 		icon: "material-symbols:tune-rounded",
 	},
 ];
+// 个人信息改为悬停「主页」展开，文章内容并入「文章」悬停面板，右侧只保留设置入口
+const actionTabs = tabs.filter((tab) => tab.key === "settings");
 
 const locale = siteConfig.lang.replace("_", "-");
 const monthFormatter = new Intl.DateTimeFormat(locale, { month: "short" });
@@ -119,25 +103,6 @@ const aboutUrl = url("/about/");
 const socials = footerConfig.socialLinks;
 const sites = navBarConfig.personalSites;
 
-// 面板里的文章卡片带封面，和列表页共用同一套构建期解析
-async function coverOf(post: (typeof posts)[number]): Promise<string> {
-	const cover = await buildCoverImage({
-		image: processCoverImageSync(post.data.image ?? "", post.id),
-		basePath: getFileDirFromPath(post.filePath || ""),
-		width: COVER_IMAGE_WIDTH,
-	});
-	return cover?.src ?? "";
-}
-
-const pinnedCards = await Promise.all(
-	pinnedPosts.map(async (post) => ({
-		id: post.id,
-		title: post.data.title,
-		category: post.data.category || "",
-		cover: await coverOf(post),
-	})),
-);
-
 // 收起态要显示「当前页面 → 眼睛 → 时间」，页面名与图标直接取自导航配置
 const pages = navLinks.map((link) => ({
 	path: link.href,
@@ -145,33 +110,7 @@ const pages = navLinks.map((link) => ({
 	icon: link.icon,
 }));
 
-// 活动圆环：文章 / 分类 / 标签三个指标嵌成 Apple 表环样式（外→内），数值刻度给进度感
-const ringGoal = Math.max(1, siteConfig.archiveStats?.annualPostGoal || 60);
-const activityMetrics = [
-	{
-		key: "posts",
-		label: i18n(I18nKey.siteStatsPostCount),
-		value: posts.length,
-		ratio: Math.min(1, posts.length / ringGoal),
-	},
-	{
-		key: "categories",
-		label: i18n(I18nKey.siteStatsCategoryCount),
-		value: categories.length,
-		ratio: Math.min(1, categories.length / 12),
-	},
-	{
-		key: "tags",
-		label: i18n(I18nKey.siteStatsTagCount),
-		value: tags.length,
-		ratio: Math.min(1, tags.length / 60),
-	},
-].map((metric) => ({
-	...metric,
-	dash: `${(metric.ratio * 100).toFixed(1)} 100`,
-}));
-
-// 展开默认停在铭牌页（导航面板已移除，站点导航在目录模式下悬停展开）
+// 展开默认停在个人信息面板；悬停「主页」或点击设置按钮切换
 const initialTab = "home";
 
 // 目录模式（导航模式）的菜单项：一级项直接跳转，带子菜单的项悬停展开对应分组；
@@ -181,6 +120,8 @@ interface IslandMenuItem {
 	href: string | null;
 	icon: string | null;
 	groupIndex: number | null;
+	/** 悬停该导航项时要切换的功能面板（主页 → 个人信息） */
+	panel: "home" | null;
 }
 const navMenu: IslandMenuItem[] = [];
 for (const item of navBarConfig.links) {
@@ -194,6 +135,7 @@ for (const item of navBarConfig.links) {
 			href: null,
 			icon: link.icon || null,
 			groupIndex,
+			panel: null,
 		});
 	} else {
 		navMenu.push({
@@ -201,6 +143,7 @@ for (const item of navBarConfig.links) {
 			href: link.external ? link.url : url(link.url),
 			icon: link.icon || null,
 			groupIndex: null,
+			panel: !link.external && link.url === "/" ? "home" : null,
 		});
 	}
 }
@@ -353,6 +296,14 @@ const initialPageKind =
 					<span class="di-compact__bar" data-di-bar></span>
 				</button>
 			</div>
+
+			<!-- 侧边球形态：标题 / 歌名打字机（只在侧边收起态显示） -->
+			<span class="di-ball__title" data-di-ball-title-wrap aria-hidden="true">
+				<span class="di-ball__title-inner" data-di-ball-title></span>
+			</span>
+			<span class="di-ball__song" data-di-ball-song-wrap aria-hidden="true">
+				<span class="di-ball__song-inner" data-di-ball-song></span>
+			</span>
 		</div>
 
 			<!-- 展开态：左右布局——左侧站点导航菜单（悬停带二级的项展开子列表），右侧功能按钮 + 搜索 -->
@@ -383,10 +334,12 @@ const initialPageKind =
 							),
 						)}
 					</nav>
-					<!-- 右侧：三个面板按钮（紧凑图标组）+ 搜索 -->
-					<div class="di-nav__right" data-di-no-drag>
+				</div>
+
+				<!-- 右侧：设置入口 + 搜索（水平贴边时与菜单同排，侧边时独立成竖排） -->
+				<div class="di-nav__right" data-di-no-drag>
 						<div class="di-nav__actions">
-							{tabs.map((tab) => (
+							{actionTabs.map((tab) => (
 								<button
 									class:list={["di-nav__action", tab.key === initialTab && "is-active"]}
 									data-di-tab={tab.key}
@@ -410,7 +363,6 @@ const initialPageKind =
 						>
 							<Icon name="material-symbols:search-rounded" is:inline class="di-nav__search-icon"></Icon>
 						</button>
-					</div>
 				</div>
 
 				<div class="di-panels" data-di-no-drag>
@@ -567,95 +519,6 @@ const initialPageKind =
 					</div>
 				</section>
 
-				<!-- 文章面板：Apple 活动环组合（左）+ 分类列表（右），下方置顶文章 -->
-				<section class:list={["di-panel", "di-panel--posts"]} data-di-panel="posts">
-					<div class="di-posts__top">
-						<!-- 活动环：文章 / 分类 / 标签三环嵌套（外→内），圆角端帽 + 暗色轨道 -->
-						<div class="di-activity" role="group" aria-label={i18n(I18nKey.siteStatsPostCount)}>
-							<svg class="di-activity__svg" viewBox="0 0 120 120" aria-hidden="true">
-								<defs>
-									<linearGradient id="di-ring-grad-1" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="0" class="di-ring-stop di-ring-stop--1"></stop>
-										<stop offset="1" class="di-ring-stop-bright di-ring-stop-bright--1"></stop>
-									</linearGradient>
-									<linearGradient id="di-ring-grad-2" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="0" class="di-ring-stop di-ring-stop--2"></stop>
-										<stop offset="1" class="di-ring-stop-bright di-ring-stop-bright--2"></stop>
-									</linearGradient>
-									<linearGradient id="di-ring-grad-3" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="0" class="di-ring-stop di-ring-stop--3"></stop>
-										<stop offset="1" class="di-ring-stop-bright di-ring-stop-bright--3"></stop>
-									</linearGradient>
-								</defs>
-								{activityMetrics.map((metric, index) => {
-									const radius = 52 - index * 12;
-									return (
-										<g>
-											<circle
-												class="di-activity__track"
-												cx="60" cy="60" r={radius}
-												stroke-width="10"
-												data-di-ring-track={metric.key}
-											></circle>
-											<circle
-												class="di-activity__value"
-												cx="60" cy="60" r={radius}
-												stroke-width="10"
-												pathLength="100"
-												stroke-dasharray={metric.dash}
-												stroke={`url(#di-ring-grad-${String(index + 1)})`}
-												transform="rotate(-90 60 60)"
-												data-di-ring-value={metric.key}
-											></circle>
-										</g>
-									);
-								})}
-							</svg>
-						</div>
-						<!-- 环的数值图例：三行对应三环 -->
-						<div class="di-activity__metrics">
-							{activityMetrics.map((metric) => (
-								<span class="di-activity__metric" data-di-ring-metric={metric.key}>
-									<i class="di-activity__dot" data-di-ring-dot={metric.key}></i>
-									<strong class="di-activity__num">{metric.value}</strong>
-									<span class="di-activity__label">{metric.label}</span>
-								</span>
-							))}
-						</div>
-						<!-- 分类列表：名称 + 篇数，点击进分类页 -->
-						<div class="di-posts__cats">
-							<span class="di-posts__cats-title">{i18n(I18nKey.siteStatsCategoryCount)}</span>
-							<ul class="di-posts__cats-list">
-								{categories.map((category) => (
-									<li>
-										<a class="di-posts__cat" href={url(category.url)}>
-											<span class="di-posts__cat-name">{category.name}</span>
-											<span class="di-posts__cat-count">{category.count}</span>
-										</a>
-									</li>
-								))}
-							</ul>
-						</div>
-					</div>
-					<div class="di-cards">
-						<div class="di-cards__row">
-							{pinnedCards.map((card) => (
-								<a class:list={["di-card", !card.cover && "di-card--text"]} href={url(`/posts/${card.id}/`)}>
-									{card.cover && <img class="di-card__img" src={card.cover} alt="" loading="lazy" decoding="async" />}
-									<span class="di-card__shade"></span>
-									<span class="di-card__body">
-										<span class="di-card__headline">
-											<span class="di-card__pin">{i18n(I18nKey.pinnedBadge)}</span>
-											<span class="di-card__title">{card.title}</span>
-										</span>
-										{card.category && <span class="di-card__meta">{card.category}</span>}
-									</span>
-								</a>
-							))}
-						</div>
-					</div>
-				</section>
-
 				<!-- 音乐面板：播放控制与律动可视化（与收起态共用峰值） -->
 				<section class:list={["di-panel", "di-panel--music"]} data-di-panel="music">
 					<div class="di-music__visual">
@@ -677,8 +540,7 @@ const initialPageKind =
 					</div>
 				</section>
 
-				<!-- 设置面板：手机通知中心式堆叠卡——固定窗口只露当前展开卡与下一张收起行，
-				     滚动 / 点击推进：当前卡收成列表行后，下一张才上滑展开；内容不再套卡片 -->
+				<!-- 设置面板：顶部设置卡，下方公告以圆角卡片逐条展开 -->
 					<section class:list={["di-panel", "di-panel--settings"]} data-di-panel="settings">
 						<div class="di-settings__head">
 							<div class="di-settings__date">
@@ -697,97 +559,91 @@ const initialPageKind =
 							</button>
 						</div>
 
-						<!-- 公告折叠卡：头部点击展开 / 收起，列表直接铺在卡面 -->
-						<div class="di-notice-card" data-open>
-							<button type="button" class="di-notice-card__head" data-di-notice-toggle aria-expanded="true">
-								<Icon name="material-symbols:notifications-outline-rounded" is:inline class="di-notice-card__head-icon"></Icon>
-								<span class="di-notice-card__head-title">{announcementConfig.title || i18n(I18nKey.announcement)}</span>
-								<Icon name="material-symbols:keyboard-arrow-down-rounded" is:inline class="di-notice-card__chevron"></Icon>
-							</button>
-							<div class="di-notice-card__body">
-								<div class="di-notice-card__body-inner">
-									{noticeItems.length > 0 && (
-										<ul class="di-notice-card__list">
-											{noticeItems.map((item) => (
-												<li>
-													{item.link ? (
-														<a class="di-settings__notice-row" href={url(item.link)}>
-															<span class="di-settings__notice-tag">{item.tag}</span>
-															<span class="di-settings__notice-title">{item.title}</span>
-															<time class="di-settings__notice-time">{item.time}</time>
-														</a>
-													) : (
-														<div class="di-settings__notice-row">
-															<span class="di-settings__notice-tag">{item.tag}</span>
-															<span class="di-settings__notice-title">{item.title}</span>
-															<time class="di-settings__notice-time">{item.time}</time>
-														</div>
-													)}
-												</li>
-											))}
-										</ul>
-									)}
+						<!-- 设置卡：主题 / 音乐盒子 / 展开方式，右侧沿用原来的分段按钮 -->
+						<div class="di-settings__grid">
+							<div class="di-setting-card">
+								<span class="di-setting-card__icon" aria-hidden="true">
+									<Icon name="material-symbols:dark-mode-outline-rounded" is:inline></Icon>
+								</span>
+								<span class="di-setting-card__title">{i18n(I18nKey.theme)}</span>
+								<div class="di-settings__segment di-settings__segment--theme" role="group" aria-label={i18n(I18nKey.theme)}>
+									<span class="di-settings__segment-thumb" aria-hidden="true"></span>
+									{themeOptions.map((option) => (
+										<button
+											type="button"
+											class="di-settings__segment-btn"
+											data-di-action={`theme-${option.value}`}
+											title={option.label}
+											aria-label={option.label}
+										>
+											<Icon name={option.icon} is:inline class="di-settings__segment-icon"></Icon>
+										</button>
+									))}
+								</div>
+							</div>
+
+							<div class="di-setting-card">
+								<span class="di-setting-card__icon" aria-hidden="true">
+									<Icon name="material-symbols:library-music-rounded" is:inline></Icon>
+								</span>
+								<span class="di-setting-card__title">{i18n(I18nKey.islandMusicBox)}</span>
+								<div class="di-settings__segment di-settings__segment--music-box" role="group" aria-label={i18n(I18nKey.islandMusicBox)}>
+									<span class="di-settings__segment-thumb" aria-hidden="true"></span>
+									<button type="button" class="di-settings__segment-btn" data-di-action="music-box-on" title={i18n(I18nKey.islandOn)}>
+										<span>{i18n(I18nKey.islandOn)}</span>
+									</button>
+									<button type="button" class="di-settings__segment-btn" data-di-action="music-box-off" title={i18n(I18nKey.islandOff)}>
+										<span>{i18n(I18nKey.islandOff)}</span>
+									</button>
+								</div>
+							</div>
+
+							<div class="di-setting-card di-setting-card--wide">
+								<span class="di-setting-card__icon" aria-hidden="true">
+									<Icon name="material-symbols:ads-click-rounded" is:inline></Icon>
+								</span>
+								<span class="di-setting-card__title">{i18n(I18nKey.islandExpandMode)}</span>
+								<div class="di-settings__segment di-settings__segment--mode" role="group" aria-label={i18n(I18nKey.islandExpandMode)}>
+									<span class="di-settings__segment-thumb" aria-hidden="true"></span>
+									<button type="button" class="di-settings__segment-btn" data-di-action="mode-click" title={i18n(I18nKey.islandModeClick)}>
+										<span>{i18n(I18nKey.islandModeClick)}</span>
+									</button>
+									<button type="button" class="di-settings__segment-btn" data-di-action="mode-hover" title={i18n(I18nKey.islandModeHover)}>
+										<span>{i18n(I18nKey.islandModeHover)}</span>
+									</button>
 								</div>
 							</div>
 						</div>
 
-						<!-- 主题：左标签 + 右侧三段图标切换 -->
-						<div class="di-settings__row">
-							<span class="di-settings__row-label">
-								<Icon name="material-symbols:dark-mode-outline-rounded" is:inline class="di-settings__row-icon"></Icon>
-								{i18n(I18nKey.theme)}
-							</span>
-							<div class="di-settings__segment di-settings__segment--theme" role="group" aria-label={i18n(I18nKey.theme)}>
-								<span class="di-settings__segment-thumb" aria-hidden="true"></span>
-								{themeOptions.map((option) => (
-									<button
-										type="button"
-										class="di-settings__segment-btn"
-										data-di-action={`theme-${option.value}`}
-										title={option.label}
-										aria-label={option.label}
-									>
-										<Icon name={option.icon} is:inline class="di-settings__segment-icon"></Icon>
+						<!-- 公告：每条一张圆角卡片，点击展开正文 -->
+						<div class="di-settings__notices">
+							<div class="di-settings__notices-head">
+								<Icon name="material-symbols:notifications-outline-rounded" is:inline></Icon>
+								<span>{announcementConfig.title || i18n(I18nKey.announcement)}</span>
+							</div>
+							{noticeItems.map((item) => (
+								<div class="di-notice">
+									<button type="button" class="di-notice__head" data-di-notice-toggle aria-expanded="false">
+										<span class="di-notice__tag">{item.tag}</span>
+										<span class="di-notice__title">{item.title}</span>
+										<time class="di-notice__time">{item.time}</time>
+										<Icon name="material-symbols:keyboard-arrow-down-rounded" is:inline class="di-notice__chevron"></Icon>
 									</button>
-								))}
-							</div>
+									<div class="di-notice__body">
+										<div class="di-notice__body-inner">
+											<p class="di-notice__content">{item.content}</p>
+											{item.link && (
+												<a class="di-notice__link" href={url(item.link)}>
+													{i18n(I18nKey.viewDetails)}
+													<Icon name="fa7-solid:arrow-right" is:inline class="di-notice__link-icon"></Icon>
+												</a>
+											)}
+										</div>
+									</div>
+								</div>
+							))}
 						</div>
 
-						<!-- 展开方式：悬停 / 点击分段切换 -->
-						<div class="di-settings__row">
-							<span class="di-settings__row-label">
-								<Icon name="material-symbols:ads-click-rounded" is:inline class="di-settings__row-icon"></Icon>
-								{i18n(I18nKey.islandExpandMode)}
-							</span>
-							<div class="di-settings__segment di-settings__segment--mode" role="group" aria-label={i18n(I18nKey.islandExpandMode)}>
-								<span class="di-settings__segment-thumb" aria-hidden="true"></span>
-								<button type="button" class="di-settings__segment-btn" data-di-action="mode-hover" title={i18n(I18nKey.islandModeHover)}>
-									<Icon name="material-symbols:ads-click-rounded" is:inline class="di-settings__segment-icon"></Icon>
-									<span>{i18n(I18nKey.islandModeHover)}</span>
-								</button>
-								<button type="button" class="di-settings__segment-btn" data-di-action="mode-click" title={i18n(I18nKey.islandModeClick)}>
-									<Icon name="material-symbols:touch-app-rounded" is:inline class="di-settings__segment-icon"></Icon>
-									<span>{i18n(I18nKey.islandModeClick)}</span>
-								</button>
-							</div>
-						</div>
-
-						<!-- 音乐盒子：左下角悬浮音乐播放器的显示开关 -->
-						<div class="di-settings__row">
-							<span class="di-settings__row-label">
-								<Icon name="material-symbols:library-music-rounded" is:inline class="di-settings__row-icon"></Icon>
-								{i18n(I18nKey.islandMusicBox)}
-							</span>
-							<div class="di-settings__segment di-settings__segment--music-box" role="group" aria-label={i18n(I18nKey.islandMusicBox)}>
-								<span class="di-settings__segment-thumb" aria-hidden="true"></span>
-								<button type="button" class="di-settings__segment-btn" data-di-action="music-box-on" title={i18n(I18nKey.islandOn)}>
-									<span>{i18n(I18nKey.islandOn)}</span>
-								</button>
-								<button type="button" class="di-settings__segment-btn" data-di-action="music-box-off" title={i18n(I18nKey.islandOff)}>
-									<span>{i18n(I18nKey.islandOff)}</span>
-								</button>
-							</div>
-						</div>
 					</section>
 			</div>
 		</div>
