@@ -1,0 +1,1706 @@
+/* 文章评论区：Qwen 式堆叠输入卡 + X 式楼中楼列表
+   颜色一律取自 variables.styl 的主题变量，用 color-mix 派生表面层级，
+   保证深浅色与站点其余部分同源；不再硬编码 #161616 / #f5f5f5 之类的散点色值。 */
+
+.cm-section {
+	--cm-text: var(--btn-content);
+	--cm-muted: var(--content-meta);
+	--cm-line: var(--line-divider);
+	--cm-surface: color-mix(in srgb, var(--page-bg) 94%, var(--btn-content) 6%);
+	--cm-surface-soft: color-mix(in srgb, var(--page-bg) 90%, var(--btn-content) 10%);
+	--cm-hover: color-mix(in srgb, var(--page-bg) 86%, var(--btn-content) 14%);
+	--cm-accent: var(--article-title-marker);
+	/* 审核状态语义色：通过=绿、待审核=黄、垃圾=红 */
+	--cm-ok: #16a34a;
+	--cm-warn: #b45309;
+	--cm-spam: #dc2626;
+	/* 聚焦高亮走黑白灰阶：比描边亮一档，不引入主题色 */
+	--cm-focus: color-mix(in srgb, var(--cm-line) 62%, var(--btn-content) 38%);
+	--cm-danger: var(--guestbook-waiting);
+	--cm-radius: 1rem;
+	/* 主楼与回复头像同尺寸；回复仍居中落在同一条头像列里 */
+	--cm-avatar: 3rem;
+	--cm-avatar-reply: 3rem;
+	--cm-gap: 0.75rem;
+	--cm-tooltip-bg: color-mix(in srgb, var(--page-bg) 12%, var(--btn-content) 88%);
+
+	position: relative;
+	display: block;
+	color: var(--cm-text);
+	font-size: 0.875rem;
+	line-height: 1.6;
+}
+
+.cm-section .is-spinning {
+	animation: cm-spin 0.85s linear infinite;
+}
+
+/* 暗色下提高明度，保证绿/黄/红在小字号下仍然可读 */
+:root.dark .cm-section {
+	--cm-ok: #4ade80;
+	--cm-warn: #fbbf24;
+	--cm-spam: #f87171;
+}
+
+@keyframes cm-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes cm-shimmer {
+	50% {
+		opacity: 0.4;
+	}
+}
+
+/* ---------- 协议提示：贴在输入卡上方，右对齐 ---------- */
+
+.cm-agreement {
+	display: flex;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 0.125rem;
+	margin: 0 0 0.375rem;
+	padding-inline-end: 0.5rem;
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+	line-height: 1.5;
+}
+
+.cm-agreement__link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--cm-accent);
+	font: inherit;
+	cursor: pointer;
+	text-underline-offset: 0.2em;
+}
+
+.cm-agreement__link:hover {
+	text-decoration: underline;
+}
+
+/* ---------- 输入卡：上层卡片 + 下层身份条 ---------- */
+
+.cm-composer {
+	position: relative;
+	display: block;
+}
+
+.cm-composer__card {
+	position: relative;
+	z-index: 2;
+	padding: 0.75rem 0.875rem 0.5rem;
+	border: 1px solid var(--cm-line);
+	border-radius: var(--cm-radius);
+	background: var(--cm-surface);
+	/* 输入卡是页面上唯一有“浮起”语义的表面：分层柔和投影，暗色下加深一档 */
+	box-shadow:
+		0 1px 2px rgb(15 23 42 / 0.04),
+		0 10px 24px -20px rgb(15 23 42 / 0.35);
+	transition: border-color 160ms ease;
+}
+
+:root.dark .cm-composer__card {
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.35),
+		0 12px 28px -18px rgb(0 0 0 / 0.85);
+}
+
+/* 聚焦只把描边提亮一档，不加外圈、不染主题色 */
+.cm-composer__card:focus-within {
+	border-color: var(--cm-focus);
+}
+
+/* 楼层下方就地回复 */
+.cm-inline-reply {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+	padding: 0.625rem 0.75rem 0.5rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.75rem;
+	background: var(--cm-surface);
+}
+
+.cm-inline-reply:focus-within {
+	border-color: var(--cm-focus);
+}
+
+/* 就地回复框顶部的身份信息 */
+.cm-inline-reply__identity {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 0;
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+}
+
+.cm-inline-reply__mark {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 1.125rem;
+	height: 1.125rem;
+	border-radius: 999px;
+	background: var(--cm-hover);
+	color: var(--cm-muted);
+	overflow: hidden;
+}
+
+.cm-inline-reply__mark img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.cm-inline-reply__name {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--cm-text);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cm-inline-reply__state {
+	flex: 0 0 auto;
+	color: var(--cm-muted);
+}
+
+/* 未登录时跳到顶部登录区的快捷入口 */
+.cm-inline-reply__login {
+	flex: 0 0 auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--cm-accent);
+	font: inherit;
+	font-size: 0.72rem;
+	font-weight: 600;
+	cursor: pointer;
+	text-underline-offset: 0.18em;
+}
+
+.cm-inline-reply__login:hover {
+	text-decoration: underline;
+}
+
+.cm-inline-reply__input {
+	width: 100%;
+	min-height: 3.25rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.875rem;
+	line-height: 1.7;
+	resize: vertical;
+	outline: none;
+}
+
+.cm-inline-reply__input::placeholder {
+	color: var(--cm-muted);
+}
+
+.cm-inline-reply__bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+/* 图片 / 表情按钮：面板从这里向上弹，不盖住下面的楼中楼 */
+.cm-inline-reply__tools {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+}
+
+.cm-inline-reply__tools .cm-composer__tool {
+	width: 1.75rem;
+	height: 1.75rem;
+}
+
+.cm-inline-reply .cm-composer__emojis {
+	top: auto;
+	bottom: calc(100% + 0.375rem);
+	left: 0;
+	width: min(18rem, 62vw);
+}
+
+.cm-inline-reply__count {
+	margin-inline-end: auto;
+	color: var(--cm-muted);
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.cm-inline-reply__error {
+	min-width: 0;
+	margin-inline-end: 0.25rem;
+	color: var(--cm-danger);
+	font-size: 0.72rem;
+}
+
+.cm-inline-reply__cancel {
+	height: 1.75rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.375rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.cm-inline-reply__cancel:hover:not(:disabled) {
+	background: var(--cm-hover);
+}
+
+.cm-inline-reply__send {
+	height: 1.75rem;
+	padding: 0 0.75rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background: var(--btn-content);
+	color: var(--page-bg);
+	font: inherit;
+	font-size: 0.75rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.cm-inline-reply__send:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.cm-composer__input {
+	display: block;
+	width: 100%;
+	min-height: 4.5rem;
+	max-height: 12.5rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.875rem;
+	line-height: 1.7;
+	resize: none;
+	outline: none;
+}
+
+.cm-composer__input::placeholder {
+	color: var(--cm-muted);
+}
+
+/* 预览态：编辑区让位给渲染结果，工具行与发送按钮保持原位 */
+.cm-composer__card.is-previewing .cm-composer__input {
+	display: none;
+}
+
+.cm-composer__preview {
+	min-height: 4.5rem;
+	max-height: 16rem;
+	margin-top: 0.25rem;
+	overflow-y: auto;
+}
+
+.cm-composer__preview-body > *:first-child {
+	margin-top: 0;
+}
+
+.cm-composer__preview-empty {
+	margin: 0;
+	color: var(--cm-muted);
+	font-size: 0.875rem;
+}
+
+.cm-composer__bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+}
+
+.cm-composer__tools {
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+}
+
+.cm-composer__tool {
+	display: grid;
+	place-items: center;
+	width: 1.875rem;
+	height: 1.875rem;
+	padding: 0;
+	border: 0;
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-muted);
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-composer__tool:hover:not(:disabled),
+.cm-composer__tool.is-active {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+}
+
+.cm-composer__tool:disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+.cm-composer__file {
+	display: none;
+}
+
+.cm-composer__actions {
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	margin-inline-start: auto;
+}
+
+.cm-composer__count {
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.cm-composer__count.is-over {
+	color: var(--cm-danger);
+}
+
+.cm-composer__send {
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--cm-hover);
+	color: var(--cm-muted);
+	cursor: not-allowed;
+	transition:
+		background-color 160ms ease,
+		color 160ms ease;
+}
+
+.cm-composer__send:not(:disabled) {
+	background: var(--btn-content);
+	color: var(--page-bg);
+	cursor: pointer;
+}
+
+.cm-composer__send:hover:not(:disabled) {
+	opacity: 0.86;
+}
+
+/* 下层身份条：比输入卡窄一档、无描边、上沿不圆角，只露出卡片下方的一条 */
+.cm-composer__stack {
+	position: relative;
+	z-index: 1;
+	margin-top: -1rem;
+	margin-inline: 1.25rem;
+	padding: 1.5rem 0.75rem 0.5rem;
+	border: 0;
+	border-radius: 0 0 var(--cm-radius) var(--cm-radius);
+	background: var(--cm-surface-soft);
+}
+
+.cm-composer__identity {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+	min-height: 2rem;
+	padding: 0 0.5rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-muted);
+	font: inherit;
+	font-size: 0.78rem;
+	text-align: start;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-composer__identity:hover {
+	background: color-mix(in srgb, var(--page-bg) 70%, var(--btn-content) 30%);
+	color: var(--cm-text);
+}
+
+/* 从楼层「登录」跳过来时闪一下身份条，指明登录入口在哪 */
+.cm-composer__identity.is-hinted {
+	animation: cm-login-hint 1.8s ease;
+}
+
+@keyframes cm-login-hint {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 transparent;
+	}
+
+	18%,
+	62% {
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--cm-accent) 45%, transparent);
+	}
+}
+
+.cm-composer__identity-mark {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 1.125rem;
+	height: 1.125rem;
+	border-radius: 999px;
+	background: var(--cm-hover);
+	color: var(--cm-muted);
+	overflow: hidden;
+}
+
+.cm-composer__identity-mark img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.cm-composer__identity-name {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--cm-text);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cm-composer__identity-role {
+	flex: 0 0 auto;
+	padding: 0 0.375rem;
+	border-radius: 0.25rem;
+	background: color-mix(in srgb, var(--cm-accent) 14%, transparent);
+	color: var(--cm-accent);
+	font-size: 0.6875rem;
+	line-height: 1.5;
+}
+
+.cm-composer__identity-hint {
+	margin-inline-start: auto;
+	font-size: 0.72rem;
+}
+
+.cm-composer__identity-chevron {
+	flex: 0 0 auto;
+	transition: transform 200ms ease;
+}
+
+.cm-composer__identity-chevron.is-open {
+	transform: rotate(180deg);
+}
+
+/* 面板高度靠 grid-template-rows 过渡，收起时不留空白 */
+.cm-composer__panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 160ms ease;
+}
+
+.cm-composer__stack.is-open .cm-composer__panel {
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+
+.cm-composer__panel-inner {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.cm-composer__fields {
+	display: grid;
+	/* 宽屏一行三个，窄屏自动收成一列 */
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.625rem;
+	padding: 0.75rem 0.25rem 0.25rem;
+}
+
+.cm-composer__field {
+	display: grid;
+	gap: 0.375rem;
+}
+
+.cm-composer__field > span {
+	color: var(--cm-muted);
+	font-size: 0.72rem;
+	font-weight: 500;
+}
+
+.cm-composer__field input {
+	height: 2.125rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: var(--page-bg);
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.8125rem;
+	outline: none;
+	transition: border-color 150ms ease;
+}
+
+.cm-composer__field input:focus {
+	border-color: var(--cm-focus);
+}
+
+.cm-composer__field input::placeholder {
+	color: var(--cm-muted);
+}
+
+.cm-composer__panel-error {
+	margin: 0.375rem 0.25rem 0;
+	color: var(--cm-danger);
+	font-size: 0.72rem;
+}
+
+.cm-composer__panel-foot {
+	display: grid;
+	gap: 0.5rem;
+	padding: 0.75rem 0.25rem 0.25rem;
+}
+
+.cm-composer__account {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--cm-muted);
+	font-size: 0.72rem;
+}
+
+.cm-composer__divider {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.cm-composer__divider::before,
+.cm-composer__divider::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	background: var(--cm-line);
+}
+
+.cm-composer__panel-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.cm-composer__reset {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 2.125rem;
+	height: 2.125rem;
+	padding: 0;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-muted);
+	cursor: pointer;
+}
+
+.cm-composer__reset:hover {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+}
+
+.cm-composer__login {
+	flex: 1;
+	height: 2.125rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease;
+}
+
+.cm-composer__login:hover:not(:disabled) {
+	border-color: var(--cm-muted);
+	background: var(--cm-hover);
+}
+
+.cm-composer__login:disabled {
+	cursor: progress;
+	opacity: 0.7;
+}
+
+.cm-composer__signed {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.5rem 0.25rem;
+	color: var(--cm-muted);
+	font-size: 0.78rem;
+}
+
+.cm-composer__logout {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	height: 1.875rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.cm-composer__logout:hover {
+	background: var(--cm-hover);
+}
+
+.cm-composer__error {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0.5rem 0.25rem 0;
+	color: var(--cm-danger);
+	font-size: 0.75rem;
+}
+
+.cm-composer__error button {
+	display: grid;
+	place-items: center;
+	width: 1.125rem;
+	height: 1.125rem;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+/* 表情面板：浮在卡片下方，与工具行左缘对齐 */
+.cm-composer__emojis {
+	position: absolute;
+	top: calc(100% + 0.375rem);
+	left: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	width: min(20rem, 100%);
+	padding: 0.5rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.75rem;
+	background: var(--float-panel-bg);
+	box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.35);
+}
+
+.cm-composer__emoji-tabs {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	overflow-x: auto;
+	padding-bottom: 0.125rem;
+}
+
+.cm-composer__emoji-tabs button {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 1.75rem;
+	height: 1.75rem;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 0.375rem;
+	background: transparent;
+	cursor: pointer;
+	opacity: 0.6;
+}
+
+.cm-composer__emoji-tabs button.is-active {
+	border-color: var(--cm-line);
+	background: var(--cm-hover);
+	opacity: 1;
+}
+
+.cm-composer__emoji-tabs img {
+	width: 1.125rem;
+	height: 1.125rem;
+	object-fit: contain;
+}
+
+.cm-composer__emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(1.875rem, 1fr));
+	gap: 0.125rem;
+	max-height: 13rem;
+	overflow-y: auto;
+}
+
+.cm-composer__emoji-grid button {
+	display: grid;
+	place-items: center;
+	width: 1.875rem;
+	height: 1.875rem;
+	padding: 0;
+	border: 0;
+	border-radius: 0.375rem;
+	background: transparent;
+	cursor: pointer;
+}
+
+.cm-composer__emoji-grid button:hover {
+	background: var(--cm-hover);
+}
+
+.cm-composer__emoji-grid img {
+	width: 1.375rem;
+	height: 1.375rem;
+	object-fit: contain;
+}
+
+.cm-composer__emoji-state {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.75rem 0.25rem;
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+}
+
+.cm-composer__emoji-state button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--cm-accent);
+	font: inherit;
+	cursor: pointer;
+}
+
+/* ---------- 计数与排序 ---------- */
+
+.cm-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin: 1.75rem 0 0.25rem;
+}
+
+.cm-toolbar__count {
+	margin: 0;
+	color: var(--cm-text);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+	text-wrap: balance;
+}
+
+.cm-sort {
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+}
+
+.cm-sort__item {
+	height: 1.75rem;
+	padding: 0 0.5rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background: transparent;
+	color: var(--cm-muted);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-sort__item:hover {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+}
+
+.cm-sort__item.is-active {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+	font-weight: 500;
+}
+
+/* ---------- 列表：X 式头像连线 ---------- */
+
+.cm-list {
+	display: block;
+}
+
+.cm-comment {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--cm-avatar) minmax(0, 1fr);
+	column-gap: var(--cm-gap);
+	padding-top: 1.125rem;
+	padding-bottom: 0.875rem;
+}
+
+/* 只在顶层评论之间画分界线，楼中楼内部靠头像连线区分；最后一条不补线 */
+.cm-list > .cm-comment:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	height: 1px;
+	background: var(--cm-line);
+	transform: scaleY(0.5);
+}
+
+.cm-rail {
+	position: relative;
+	display: flex;
+	grid-column: 1;
+	grid-row: 1;
+	justify-content: center;
+	align-items: flex-start;
+}
+
+.cm-avatar {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: var(--cm-avatar);
+	height: var(--cm-avatar);
+	border-radius: 999px;
+	background: var(--cm-surface-soft);
+	color: var(--cm-muted);
+	font-size: 0.8rem;
+	font-weight: 600;
+	overflow: hidden;
+}
+
+/* 回复头像与主楼同尺寸，靠 rail 的居中对齐仍然压在连线上 */
+.cm-comment--reply .cm-avatar {
+	width: var(--cm-avatar-reply);
+	height: var(--cm-avatar-reply);
+}
+
+.cm-avatar img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* 父评论的连线：头像下方留 4px 间隙再起线，末端多探 2px 与回复段咬合 */
+.cm-comment--threaded > .cm-body::after {
+	content: "";
+	position: absolute;
+	top: calc(var(--cm-avatar) + 4px);
+	bottom: -2px;
+	left: calc(-1 * (var(--cm-avatar) / 2 + var(--cm-gap)));
+	width: 2px;
+	border-radius: 2px;
+	background: var(--cm-line);
+	transform: translateX(-50%);
+}
+
+/* 回复连线拆成上下两段：头像上下各留 4px 间隙，不直接怼到头像上 */
+.cm-comment--reply > .cm-rail::before {
+	content: "";
+	position: absolute;
+	top: -0.875rem;
+	height: calc(0.875rem - 4px);
+	left: 50%;
+	width: 2px;
+	border-radius: 2px;
+	background: var(--cm-line);
+	transform: translateX(-50%);
+}
+
+.cm-comment--reply > .cm-rail::after {
+	content: "";
+	position: absolute;
+	top: calc(var(--cm-avatar-reply) + 4px);
+	bottom: -1rem;
+	left: 50%;
+	width: 2px;
+	border-radius: 2px;
+	background: var(--cm-line);
+	transform: translateX(-50%);
+}
+
+/* 最后一条回复头像下方不再有线 */
+.cm-replies > .cm-comment--reply:last-of-type > .cm-rail::after {
+	display: none;
+}
+
+.cm-body {
+	position: relative;
+	grid-column: 2;
+	grid-row: 1;
+	min-width: 0;
+}
+
+.cm-head {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.375rem;
+}
+
+.cm-identity {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.375rem;
+	min-width: 0;
+}
+
+.cm-name {
+	color: var(--cm-text);
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.4;
+	text-decoration: none;
+}
+
+/* 配置了网站的作者名直接上主题青，提示这个名字可以点 */
+a.cm-name {
+	color: var(--cm-accent);
+}
+
+a.cm-name:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.cm-badge {
+	display: inline-flex;
+	align-items: center;
+	/* 名字与日期按基线对齐，徽标本身仍保持行内垂直居中 */
+	align-self: center;
+	height: 1.125rem;
+	padding: 0 0.375rem;
+	border-radius: 0.25rem;
+	background: var(--cm-hover);
+	color: var(--cm-muted);
+	font-size: 0.6875rem;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.cm-badge--role {
+	background: color-mix(in srgb, var(--cm-accent) 14%, transparent);
+	color: var(--cm-accent);
+}
+
+/* 置顶用站点既有的置顶红（与置顶文章同色），放在名字之前 */
+.cm-badge--sticky {
+	background: color-mix(in srgb, var(--article-pinned-accent) 16%, transparent);
+	color: var(--article-pinned-accent);
+}
+
+.cm-badge--waiting {
+	background: color-mix(in srgb, var(--cm-danger) 14%, transparent);
+	color: var(--cm-danger);
+}
+
+.cm-sep {
+	color: var(--cm-line);
+	font-size: 0.75rem;
+}
+
+.cm-time {
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+/* 悬停名字或头像时展开的资料卡，浮层才允许挂阴影 */
+.cm-profile {
+	position: absolute;
+	top: calc(100% + 0.375rem);
+	left: 0;
+	z-index: 30;
+	display: grid;
+	gap: 0.375rem;
+	min-width: 11rem;
+	max-width: 17rem;
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.625rem;
+	background: var(--float-panel-bg);
+	box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.45);
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-0.25rem);
+	pointer-events: none;
+	transition:
+		opacity 160ms ease,
+		transform 160ms ease,
+		visibility 160ms ease;
+}
+
+/* 卡片与名字之间留了 6px 间隙，补一块透明桥接区，鼠标移过去不会闪断 */
+.cm-profile::before {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	top: -0.5rem;
+	height: 0.5rem;
+}
+
+.cm-comment:has(> .cm-rail:hover) > .cm-body > .cm-head > .cm-profile,
+.cm-comment:has(> .cm-body > .cm-head .cm-name:hover) > .cm-body > .cm-head > .cm-profile,
+.cm-comment > .cm-body > .cm-head > .cm-profile:hover {
+	opacity: 1;
+	visibility: visible;
+	transform: translateY(0);
+	/* 展开后允许点里面的站点链接 */
+	pointer-events: auto;
+}
+
+.cm-profile__row {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--cm-muted);
+	font-size: 0.72rem;
+	line-height: 1.4;
+}
+
+.cm-profile__row--link {
+	text-decoration: none;
+}
+
+.cm-profile__label {
+	flex: 0 0 auto;
+	color: var(--cm-muted);
+}
+
+.cm-profile__value {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--cm-text);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cm-profile__row--link .cm-profile__value {
+	color: var(--cm-accent);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--cm-accent) 45%, transparent);
+	text-underline-offset: 0.18em;
+}
+
+.cm-profile__row--link:hover .cm-profile__value {
+	text-decoration-color: currentColor;
+}
+
+.cm-reply-to {
+	margin: 0.125rem 0 0;
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+}
+
+.cm-content {
+	margin-top: 0.375rem;
+	color: var(--cm-text);
+	font-size: 0.875rem;
+	line-height: 1.75;
+	overflow-wrap: break-word;
+}
+
+.cm-content > *:first-child {
+	margin-top: 0;
+}
+
+.cm-content > *:last-child {
+	margin-bottom: 0;
+}
+
+.cm-content p {
+	margin: 0.375rem 0;
+}
+
+.cm-content a {
+	color: var(--cm-accent);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.cm-content strong {
+	color: var(--strong-color);
+}
+
+.cm-content code {
+	padding: 0.1em 0.35em;
+	border-radius: 0.25rem;
+	background: var(--inline-code-bg);
+	color: var(--inline-code-color);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 0.85em;
+}
+
+.cm-content pre {
+	margin: 0.5rem 0;
+	padding: 0.75rem;
+	border-radius: 0.5rem;
+	background: var(--codeblock-bg);
+	overflow-x: auto;
+}
+
+.cm-content pre code {
+	padding: 0;
+	background: none;
+	color: inherit;
+}
+
+.cm-content img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 0.5rem;
+	vertical-align: middle;
+}
+
+.cm-content img.wl-emoji,
+.cm-content img.vemoji {
+	display: inline-block;
+	width: 1.6em;
+	height: 1.6em;
+	border-radius: 0;
+	vertical-align: -0.3em;
+}
+
+.cm-content blockquote {
+	margin: 0.5rem 0;
+	padding: 0.25rem 0 0.25rem 0.75rem;
+	border-inline-start: 2px solid var(--cm-line);
+	color: var(--cm-muted);
+}
+
+.cm-content ul,
+.cm-content ol {
+	margin: 0.375rem 0;
+	padding-inline-start: 1.25rem;
+}
+
+.cm-content table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.8125rem;
+}
+
+.cm-content th,
+.cm-content td {
+	padding: 0.375rem 0.5rem;
+	border: 1px solid var(--cm-line);
+}
+
+/* ---------- 操作行：点赞与回复落在左下角 ---------- */
+
+.cm-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+	margin: 0.375rem 0 0 -0.5rem;
+}
+
+.cm-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3125rem;
+	height: 1.75rem;
+	padding: 0 0.5rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background: transparent;
+	color: var(--cm-muted);
+	font: inherit;
+	font-size: 0.75rem;
+	text-decoration: none;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-action:hover {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+}
+
+.cm-action.is-liked {
+	color: var(--cm-danger);
+}
+
+.cm-action.is-liked svg {
+	fill: currentColor;
+}
+
+.cm-action__count {
+	font-variant-numeric: tabular-nums;
+}
+
+.cm-action--danger:hover {
+	color: var(--cm-danger);
+}
+
+.cm-actions__tools {
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
+	margin-inline-start: auto;
+	opacity: 0.62;
+	transition: opacity 150ms ease;
+}
+
+.cm-actions__tools:hover {
+	opacity: 1;
+}
+
+/* 管理员审核状态：挂在头部时间右侧，小号分段按钮 */
+.cm-status {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+.cm-status__btn {
+	height: 1.5rem;
+	padding: 0 0.5rem;
+	border: 1px solid var(--cm-line);
+	border-inline-start: 0;
+	background: transparent;
+	color: var(--cm-muted);
+	font: inherit;
+	font-size: 0.6875rem;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-status__btn:first-child {
+	border-inline-start: 1px solid var(--cm-line);
+	border-start-start-radius: 0.375rem;
+	border-end-start-radius: 0.375rem;
+}
+
+.cm-status__btn:last-child {
+	border-start-end-radius: 0.375rem;
+	border-end-end-radius: 0.375rem;
+}
+
+.cm-status__btn:hover:not(:disabled) {
+	background: var(--cm-hover);
+}
+
+.cm-status__btn[data-status="approved"] {
+	color: var(--cm-ok);
+}
+
+.cm-status__btn[data-status="waiting"] {
+	color: var(--cm-warn);
+}
+
+.cm-status__btn[data-status="spam"] {
+	color: var(--cm-spam);
+}
+
+/* 当前状态用同色浅底标出来，不再用中性灰 */
+.cm-status__btn.is-current {
+	background: color-mix(in srgb, currentColor 16%, transparent);
+	font-weight: 500;
+	cursor: default;
+}
+
+.cm-status__btn:disabled {
+	cursor: default;
+}
+
+/* 行内编辑 */
+.cm-edit {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 0.375rem;
+}
+
+.cm-edit__input {
+	width: 100%;
+	min-height: 4.5rem;
+	padding: 0.5rem 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: var(--page-bg);
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.875rem;
+	line-height: 1.7;
+	resize: vertical;
+	outline: none;
+	transition: border-color 150ms ease;
+}
+
+.cm-edit__input:focus {
+	border-color: var(--cm-focus);
+}
+
+.cm-edit__bar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+.cm-edit__error {
+	margin-inline-end: auto;
+	color: var(--cm-danger);
+	font-size: 0.72rem;
+}
+
+.cm-edit__cancel {
+	height: 1.75rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.375rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.cm-edit__cancel:hover {
+	background: var(--cm-hover);
+}
+
+.cm-edit__save {
+	height: 1.75rem;
+	padding: 0 0.75rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background: var(--btn-content);
+	color: var(--page-bg);
+	font: inherit;
+	font-size: 0.75rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.cm-edit__save:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.cm-confirm {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	padding: 0.125rem 0.5rem 0.125rem 0;
+	color: var(--cm-muted);
+	font-size: 0.75rem;
+}
+
+.cm-confirm__text {
+	color: var(--cm-muted);
+}
+
+.cm-confirm__danger {
+	height: 1.625rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-danger);
+	border-radius: 0.375rem;
+	background: var(--cm-danger);
+	color: var(--page-bg);
+	font: inherit;
+	font-size: 0.75rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.cm-confirm__cancel {
+	height: 1.625rem;
+	padding: 0 0.625rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.375rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.cm-confirm__cancel:hover {
+	background: var(--cm-hover);
+}
+
+/* ---------- 楼中楼 ---------- */
+
+.cm-replies {
+	/* 抵消父级头像列，让回复头像与父头像落在同一条竖线上 */
+	grid-column: 2;
+	grid-row: 2;
+	margin-inline-start: calc(-1 * (var(--cm-avatar) + var(--cm-gap)));
+}
+
+.cm-comment--reply {
+	padding-top: 0.75rem;
+}
+
+/* ---------- 展开 / 加载更多：统一的通栏按钮 ---------- */
+
+.cm-expand {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	width: 100%;
+	height: 2.125rem;
+	margin-top: 0.5rem;
+	padding: 0 0.75rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: var(--cm-surface-soft);
+	color: var(--cm-muted);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease;
+}
+
+.cm-expand:hover {
+	background: var(--cm-hover);
+	color: var(--cm-text);
+}
+
+.cm-expand:disabled {
+	cursor: progress;
+}
+
+.cm-expand--more {
+	height: 2.375rem;
+	margin-top: 1.25rem;
+}
+
+/* 楼中楼的展开条与回复正文左对齐，不压到头像列 */
+.cm-replies > .cm-expand {
+	width: calc(100% - var(--cm-avatar) - var(--cm-gap));
+	margin-inline-start: calc(var(--cm-avatar) + var(--cm-gap));
+}
+
+/* ---------- 空态 / 失败态 / 骨架 ---------- */
+
+.cm-state {
+	display: grid;
+	justify-items: center;
+	gap: 0.5rem;
+	padding: 2.5rem 0 2rem;
+	color: var(--cm-muted);
+	font-size: 0.8125rem;
+	text-align: center;
+}
+
+.cm-state p {
+	margin: 0;
+}
+
+.cm-state__action {
+	height: 1.875rem;
+	padding: 0 0.75rem;
+	border: 1px solid var(--cm-line);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: var(--cm-text);
+	font: inherit;
+	font-size: 0.75rem;
+	cursor: pointer;
+}
+
+.cm-state__action:hover {
+	background: var(--cm-hover);
+}
+
+.cm-skeleton {
+	display: grid;
+	gap: 1.125rem;
+	padding-top: 1rem;
+}
+
+.cm-skeleton__row {
+	display: grid;
+	grid-template-columns: var(--cm-avatar) minmax(0, 1fr);
+	column-gap: var(--cm-gap);
+}
+
+.cm-skeleton__avatar {
+	width: var(--cm-avatar);
+	height: var(--cm-avatar);
+	border-radius: 999px;
+	background: var(--cm-surface-soft);
+	animation: cm-shimmer 1.6s ease-in-out infinite;
+}
+
+.cm-skeleton__copy {
+	display: grid;
+	gap: 0.5rem;
+	padding-top: 0.25rem;
+}
+
+.cm-skeleton__line {
+	height: 0.625rem;
+	border-radius: 999px;
+	background: var(--cm-surface-soft);
+	animation: cm-shimmer 1.6s ease-in-out infinite;
+}
+
+.cm-skeleton__line--short {
+	width: 30%;
+}
+
+.cm-skeleton__line--half {
+	width: 55%;
+}
+
+/* ---------- 悬浮提示 ---------- */
+
+.cm-section [data-tooltip] {
+	position: relative;
+}
+
+.cm-section [data-tooltip]::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	bottom: calc(100% + 0.375rem);
+	left: 50%;
+	z-index: 50;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.375rem;
+	background: var(--cm-tooltip-bg);
+	color: var(--page-bg);
+	font-size: 0.6875rem;
+	line-height: 1.4;
+	white-space: nowrap;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: translate(-50%, 0.25rem);
+	transition:
+		opacity 160ms ease,
+		transform 160ms ease,
+		visibility 160ms ease;
+}
+
+.cm-section [data-tooltip]:hover::after,
+.cm-section [data-tooltip]:focus-visible::after {
+	opacity: 1;
+	visibility: visible;
+	transform: translate(-50%, 0);
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 767px) {
+	.cm-section {
+		--cm-avatar: 2.5rem;
+		--cm-avatar-reply: 2.5rem;
+		--cm-gap: 0.625rem;
+	}
+
+	.cm-composer__card {
+		padding: 0.625rem 0.75rem 0.5rem;
+	}
+
+	.cm-composer__stack {
+		margin-inline: 0.75rem;
+	}
+
+	/* 窄屏一行放不下三个字段，收成一列 */
+	.cm-composer__fields {
+		grid-template-columns: 1fr;
+	}
+
+	.cm-toolbar {
+		margin-top: 1.375rem;
+	}
+
+	.cm-toolbar__count {
+		font-size: 0.9375rem;
+	}
+
+	.cm-agreement {
+		padding-inline-end: 0.25rem;
+	}
+}
+
+/* 触屏设备没有 hover，资料卡改为点按名字时也不该常驻，直接不展示 */
+@media (hover: none) {
+	.cm-profile {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cm-composer__panel,
+	.cm-composer__send,
+	.cm-composer__tool,
+	.cm-expand,
+	.cm-action,
+	.cm-profile,
+	.cm-section [data-tooltip]::after {
+		transition: none;
+	}
+
+	.cm-skeleton__avatar,
+	.cm-skeleton__line,
+	.cm-section .is-spinning {
+		animation: none;
+	}
+}

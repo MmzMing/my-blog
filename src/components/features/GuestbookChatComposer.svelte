@@ -1,6 +1,7 @@
 <script lang="ts">
 import {
 	ArrowUp,
+	ChevronDown,
 	Keyboard,
 	LoaderCircle,
 	Mic,
@@ -26,6 +27,7 @@ import type {
 	GuestbookProfile,
 	GuestbookSpeechSession,
 } from "@/types/guestbook-chat";
+import { buildMailAvatarUrl } from "@/utils/avatar-utils";
 import {
 	isGuestbookSpeechSupported,
 	loadGuestbookEmojiPacks,
@@ -139,7 +141,23 @@ const authName = $derived(authUser?.display_name || i18n(I18nKey.gbVisitor));
 const activeEmojiPack = $derived(emojiPacks[activeEmojiPackIndex] ?? null);
 const hasGuestProfile = $derived(profile.nick.trim().length >= 2);
 const identityLabel = $derived(
-	authUser ? authName : hasGuestProfile ? profile.nick : i18n(I18nKey.login),
+	authUser
+		? authName
+		: hasGuestProfile
+			? profile.nick
+			: i18n(I18nKey.gbVisitor),
+);
+// 身份条左侧头像：登录用户用账号头像，游客用邮箱推导（QQ / Libravatar）
+const identityAvatar = $derived(
+	authUser?.avatar || buildMailAvatarUrl(profile.mail),
+);
+// 身份条右侧的状态文案：展开时提示可收起
+const identityStateLabel = $derived(
+	showProfileCard
+		? i18n(I18nKey.gbCloseGuestProfile)
+		: authUser
+			? i18n(I18nKey.gbLoggedIn)
+			: i18n(I18nKey.gbNotLoggedIn),
 );
 const textareaPlaceholder = $derived(
 	loginMode === "force" && !authUser
@@ -639,18 +657,39 @@ $effect(() => () => {
 	<button
 		class="guestbook-composer__identity"
 		type="button"
-		onclick={() => void openGuestProfile()}
+		onclick={() =>
+			showProfileCard ? closeGuestProfile() : void openGuestProfile()}
 		aria-expanded={showProfileCard}
 		aria-controls="guestbook-profile-card"
 		title={i18n(I18nKey.gbGuestProfile)}
 	>
-		<UserRound size={15} aria-hidden="true" />
+		<span class="guestbook-composer__identity-mark" aria-hidden="true">
+			<UserRound size={15} />
+			{#if identityAvatar}
+				<img
+					src={identityAvatar}
+					alt=""
+					loading="lazy"
+					referrerpolicy="no-referrer"
+					onerror={(event) =>
+						((event.currentTarget as HTMLImageElement).style.display = "none")}
+				/>
+			{/if}
+		</span>
 		{#if authUser?.type === "administrator"}
 			<span class="guestbook-composer__identity-role">
 				{i18n(I18nKey.gbAdminRole)}
 			</span>
 		{/if}
 		<span class="guestbook-composer__identity-name">{identityLabel}</span>
+		<span class="guestbook-composer__identity-state">{identityStateLabel}</span>
+		<ChevronDown
+			class={showProfileCard
+				? "guestbook-composer__identity-chevron is-open"
+				: "guestbook-composer__identity-chevron"}
+			size={15}
+			aria-hidden="true"
+		/>
 	</button>
 {/snippet}
 
@@ -711,32 +750,17 @@ $effect(() => () => {
 	<div class="guestbook-composer__backplate" class:is-open={showProfileCard}>
 		<div class="guestbook-composer__backplate-bar">
 			{@render identityChip()}
-			<div class="guestbook-composer__backplate-meta">
-				{#if !showProfileCard}
-					<span class="guestbook-composer__backplate-count">{charCountLabel}</span>
-				{/if}
-				{#if showProfileCard && !authUser}
-					<button
-						class="guestbook-composer__profile-reset"
-						type="button"
-						onclick={resetGuestProfile}
-						aria-label={i18n(I18nKey.gbResetProfile)}
-						title={i18n(I18nKey.gbResetProfile)}
-					>
-						<RotateCcw size={15} aria-hidden="true" />
-					</button>
-				{/if}
-				{#if showProfileCard}
-					<button
-						class="guestbook-composer__profile-close"
-						type="button"
-						onclick={closeGuestProfile}
-						aria-label={i18n(I18nKey.gbCloseGuestProfile)}
-					>
-						<X size={16} aria-hidden="true" />
-					</button>
-				{/if}
-			</div>
+			{#if showProfileCard && !authUser}
+				<button
+					class="guestbook-composer__profile-reset"
+					type="button"
+					onclick={resetGuestProfile}
+					aria-label={i18n(I18nKey.gbResetProfile)}
+					title={i18n(I18nKey.gbResetProfile)}
+				>
+					<RotateCcw size={15} aria-hidden="true" />
+				</button>
+			{/if}
 		</div>
 
 		<div
@@ -922,6 +946,7 @@ $effect(() => () => {
 			</div>
 
 			<div class="guestbook-composer__actions">
+				<span class="guestbook-composer__count">{charCountLabel}</span>
 				{#if isMobile}
 					{@render modeToggleButton()}
 				{/if}

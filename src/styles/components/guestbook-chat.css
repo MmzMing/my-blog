@@ -1478,6 +1478,27 @@ html:has(.guestbook-page) {
 	font-weight: 700;
 }
 
+/* 身份条左侧头像：登录用账号头像，游客用邮箱推导，加载失败时退回人形图标 */
+.guestbook-composer__identity-mark {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 1.125rem;
+	height: 1.125rem;
+	border-radius: var(--radius-full);
+	color: var(--guestbook-editor-muted);
+	overflow: hidden;
+}
+
+.guestbook-composer__identity-mark img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
 .guestbook-composer__identity-name {
 	min-width: 0;
 	overflow: hidden;
@@ -1544,17 +1565,33 @@ html:has(.guestbook-page) {
 	padding: 0 var(--space-4);
 }
 
-.guestbook-composer__backplate-meta {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	flex: 0 0 auto;
-}
-
-.guestbook-composer__backplate-count {
+/* 字数挪到发送键左侧 */
+.guestbook-composer__count {
 	color: var(--guestbook-editor-muted);
 	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
 	pointer-events: none;
+}
+
+/* 身份条右侧状态文案 + 展开箭头 */
+.guestbook-composer__identity-state {
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+	padding-inline-start: var(--space-2);
+	color: var(--guestbook-editor-muted);
+	font-size: 0.72rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.guestbook-composer__identity-chevron {
+	flex: 0 0 auto;
+	color: var(--guestbook-editor-muted);
+	transition: transform 200ms ease;
+}
+
+.guestbook-composer__identity-chevron.is-open {
+	transform: rotate(180deg);
 }
 
 .guestbook-composer__backplate-panel {
@@ -1581,8 +1618,10 @@ html:has(.guestbook-page) {
 .guestbook-chat
 	.guestbook-composer__backplate
 	.guestbook-composer__identity {
+	flex: 1 1 auto;
+	max-width: none;
+	justify-content: flex-start;
 	min-height: 1.75rem;
-	max-width: 12rem;
 	padding: 0 var(--space-2);
 	border-radius: 0.5rem;
 	background: transparent;
@@ -1640,6 +1679,26 @@ html:has(.guestbook-page) {
 .guestbook-composer__profile .guestbook-profile-modal__body input {
 	border-color: var(--guestbook-editor-line);
 	background: var(--page-bg);
+}
+
+/* 资料表单宽屏一行三个，窄屏回落成一列 */
+.guestbook-composer__profile .guestbook-profile-modal__body {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: end;
+}
+
+.guestbook-composer__profile .guestbook-profile-modal__body > * {
+	grid-column: 1 / -1;
+}
+
+.guestbook-composer__profile .guestbook-profile-modal__body > label {
+	grid-column: auto;
+}
+
+@media (max-width: 640px) {
+	.guestbook-composer__profile .guestbook-profile-modal__body {
+		grid-template-columns: 1fr;
+	}
 }
 
 .guestbook-composer__profile-logout,
@@ -2136,11 +2195,6 @@ html:has(.guestbook-page) {
 
 	.guestbook-composer__footer {
 		min-height: calc(var(--control-size) + var(--space-2));
-	}
-
-	.guestbook-composer__count {
-		right: var(--space-3);
-		bottom: calc(var(--control-size) + var(--space-3));
 	}
 
 	.guestbook-chat .guestbook-composer__identity {

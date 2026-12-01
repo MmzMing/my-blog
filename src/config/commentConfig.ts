@@ -20,10 +20,15 @@ export const commentConfig: CommentConfig = {
 		// 设置 Waline 评论系统语言
 		lang: "zh-CN",
 		// 设置 Waline 评论系统表情地址
+		// 可用表情包（@waline/emojis）：weibo / bilibili / bmoji / qq / tieba / alus /
+		// coolapk / coolapk_coin / soul-emoji / hoyoverse-hi3，以及 twemoji 分组
+		// （tw-emoji / tw-people / tw-nature ...）。每加一个就是多一个表情页签。
 		emoji: [
 			"https://unpkg.com/@waline/emojis@1.4.0/weibo",
 			"https://unpkg.com/@waline/emojis@1.4.0/bilibili",
 			"https://unpkg.com/@waline/emojis@1.4.0/bmoji",
+			"https://unpkg.com/@waline/emojis@1.4.0/qq",
+			"https://unpkg.com/@waline/emojis@1.4.0/tieba",
 		],
 		// 可配置兼容的自建图片接口；留空时使用 Waline 原生内嵌图片
 		// 评论登录模式。可选值如下：

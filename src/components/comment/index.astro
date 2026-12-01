@@ -4,11 +4,12 @@ import { commentConfig } from "@/config/commentConfig";
 import Key from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import { removeFileExtension } from "@/utils/url-utils";
+import "@/styles/components/comment-section.css";
 import Artalk from "./Artalk.astro";
+import CommentSection from "./CommentSection.svelte";
 import Disqus from "./Disqus.astro";
 import Giscus from "./Giscus.astro";
 import Twikoo from "./Twikoo.astro";
-import Waline from "./Waline.astro";
 
 interface Props {
 	post?: CollectionEntry<"posts"> | CollectionEntry<"spec">;
@@ -36,53 +37,62 @@ let commentService: string = commentConfig?.type || "none";
 ---
 
 {
-  commentService !== "none" && (
-    <div id="post-comments" class="card-base py-8 md:p-8 mb-6 relative">
-      <!-- 评论区标题：左主题色胶囊竖条+标题（同工具导航手风琴标题的竖条），右侧政策入口（复用页脚的隐私政策弹窗）；
-           桌面 pl/pr-4 = 内容区 pl-2 + Waline 面板自带 8px 外边距，保证左右边缘对齐编辑框；
-           移动端（<768px）卡片左右不留内边距，配合下方 #waline 的 margin 抵消，让评论满宽铺到内容列边缘 -->
-      <div class="relative z-10 flex items-center justify-between gap-3 mb-6 md:pl-4 md:pr-4">
-        <div class="flex items-center gap-3">
-          <span class="h-6 w-[5px] shrink-0 rounded-full bg-[var(--article-title-marker)]" aria-hidden="true"></span>
-          <h3 class="text-xl font-bold text-(--btn-content)">{i18n(Key.commentSection)}</h3>
-        </div>
-        <button
-          class="text-sm text-(--content-meta) transition-colors hover:text-(--link-color)"
-          onclick="window.openPrivacyModal && window.openPrivacyModal()"
-          type="button"
-        >
-          {i18n(Key.privacyPolicy)}
-        </button>
-      </div>
-      <!-- 评论内容区域 -->
-      <div class="relative z-10 md:pl-2 md:pr-2">
-        {commentService === "twikoo" && <Twikoo path={path} />}
-        {commentService === "waline" && <Waline path={path} />}
-        {commentService === "giscus" && <Giscus />}
-        {commentService === "disqus" && <Disqus identifier={slug} url={url} title={customTitle || postTitle || slug} />}
-          {commentService === "artalk" && <Artalk path={path} />}
-        {commentService === "none" && (
-          <div class="text-center py-8 text-(--content-meta)">
-            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-(--btn-regular-bg) flex items-center justify-center">
-              <svg class="w-8 h-8 text-(--primary)" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
-              </svg>
-            </div>
-            <p>{i18n(Key.commentNotConfigured)}</p>
+  commentService === "waline" ? (
+    /* Waline 走自绘评论区：输入框、楼中楼与资料卡都在岛屿内渲染，
+       外层只负责与正文之间的分界线（上下留白沿用正文栏节奏） */
+    <section
+      id="post-comments"
+      class="comment-section"
+      aria-label={i18n(Key.commentSection)}
+    >
+      <CommentSection path={path} client:visible />
+    </section>
+  ) : (
+    commentService !== "none" && (
+      <div id="post-comments" class="card-base py-8 md:p-8 mb-6 relative">
+        <div class="relative z-10 flex items-center justify-between gap-3 mb-6 md:pl-4 md:pr-4">
+          <div class="flex items-center gap-3">
+            <span class="h-6 w-[5px] shrink-0 rounded-full bg-[var(--article-title-marker)]" aria-hidden="true"></span>
+            <h3 class="text-xl font-bold text-(--btn-content)">{i18n(Key.commentSection)}</h3>
           </div>
-        )}
+          <button
+            class="text-sm text-(--content-meta) transition-colors hover:text-(--link-color)"
+            onclick="window.openPrivacyModal && window.openPrivacyModal()"
+            type="button"
+          >
+            {i18n(Key.privacyPolicy)}
+          </button>
+        </div>
+        <div class="relative z-10 md:pl-2 md:pr-2">
+          {commentService === "twikoo" && <Twikoo path={path} />}
+          {commentService === "giscus" && <Giscus />}
+          {commentService === "disqus" && <Disqus identifier={slug} url={url} title={customTitle || postTitle || slug} />}
+          {commentService === "artalk" && <Artalk path={path} />}
+        </div>
       </div>
-    </div>
+    )
   )
 }
 
-<style is:global>
-	/* 移动端评论满宽：抵消 Waline 面板自带的 .5em 左右外边距，
-	   让编辑框边框与评论列表、区块标题落在同一条左边线上 */
-	@media (max-width: 767px) {
-		#waline .wl-panel,
-		#waline.wl-panel {
-			margin-inline: 0;
-		}
+<style>
+	/* 评论区与上方正文的分界：0.5px 视觉细线 + 与正文同宽的留白，不再单独包一张卡片。
+	   宽度对齐 #post-container 内的正文列（55rem 居中），否则会撑满整列、越到右侧栏下面 */
+	.comment-section {
+		position: relative;
+		width: min(55rem, 100%);
+		margin-inline: auto;
+		margin-top: 2.5rem;
+		padding-top: 1.75rem;
+	}
+
+	.comment-section::before {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		top: 0;
+		height: 1px;
+		background: var(--line-divider);
+		transform: scaleY(0.5);
+		transform-origin: 0 0;
 	}
 </style>

@@ -5,7 +5,7 @@ import HomeDataLayer from "@components/layout/HomeDataLayer.astro";
 import HomeHero from "@components/layout/HomeHero.astro";
 import HomeMobile from "@components/layout/HomeMobile.astro";
 import SiteStructuredData from "@/components/seo/SiteStructuredData.astro";
-import { siteConfig } from "@/config";
+import { homeConfig, siteConfig } from "@/config";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { url } from "@/utils/url-utils";
 import "@/styles/components/home-data-layer.css";
@@ -21,6 +21,16 @@ import "@/styles/components/home-blinds.css";---
 	hasOwnH1={true}
 >
 	<SiteStructuredData slot="head" />
+	<!-- 首屏主图是 LCP 元素，DOM 里又排在拼图之后才出现，这里提前拉取；
+	     拼图切片用的是同一 URL，命中同一份缓存 -->
+	<link
+		slot="head"
+		rel="preload"
+		href={url(homeConfig.hero.photo.main.image)}
+		as="image"
+		type="image/avif"
+		fetchpriority="high"
+	/>
 	<!-- 封面副标题的手写字体只在首页用到，提前拉取避免首屏出现楷体回退再换字 -->
 	<link
 		slot="head"

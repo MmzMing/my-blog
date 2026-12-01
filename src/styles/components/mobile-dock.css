@@ -35,12 +35,16 @@
 		flex-direction: column-reverse;
 		align-items: stretch;
 		/* 铺满可用宽度。原来的 28rem 上限会让 dock 在 472px 以上的视窗里右贴边、
-		   左边空出一大段。左侧取留白与安全区的较大值，横屏有刘海也不会被挤偏 */
+		   左边空出一大段。左侧取留白与安全区的较大值，横屏有刘海也不会被挤偏。
+		   这里必须用 100%（= 固定定位的包含块，即不含滚动条的视口），
+		   不能写 100vw：100vw 把纵向滚动条也算进宽度，而 right 是按不含滚动条的
+		   视口解析的，两者一混，dock 就比可视区宽出一个滚动条，
+		   左边缘被顶到屏幕外、右边吃掉安全区——长页面（友链）上最明显 */
 		width: calc(
-			100vw - var(--mobile-dock-edge) -
+			100% - var(--mobile-dock-edge) -
 				max(var(--mobile-dock-inset-left), env(safe-area-inset-left, 0px))
 		);
-		max-width: calc(100vw - 1.5rem);
+		max-width: calc(100% - 1.5rem);
 		max-height: 70dvh;
 		color: var(--deep-text);
 		background: var(--mobile-dock-surface);

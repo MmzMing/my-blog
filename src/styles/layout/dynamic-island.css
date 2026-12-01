@@ -49,7 +49,8 @@
 	--di-line: rgb(0 0 0 / 8%);
 	--di-hover: rgb(0 0 0 / 7%);
 	--di-active: rgb(0 0 0 / 13%);
-	--di-accent: #2f6fe0;
+	/* 强调色跟随站点黑白灰阶：热力图、公告标签、播放键都走中性色，不再用蓝色 */
+	--di-accent: #2b2b2b;
 	--di-on-accent: #fff;
 	--di-tint-a: rgb(255 255 255 / 72%);
 	--di-tint-b: rgb(255 255 255 / 0%);
@@ -692,6 +693,12 @@
 
 /* ---------------------------------------------------------- 个人信息 */
 .di-panel--home { padding: 0; }
+
+/* 卡片和封面改成直角，顶部封面不再有圆角 */
+.dynamic-island[data-edge="left"][data-di-expanded="true"] .di-profile-card,
+.dynamic-island[data-edge="right"][data-di-expanded="true"] .di-profile-card {
+	border-radius: 0;
+}
 .di-home {
 	position: relative;
 	display: flex;
@@ -732,6 +739,7 @@
 	height: 72px;
 	min-height: 56px;
 	margin: 0 -10px;
+	/* 只有顶部跟着名片圆角，底部保持直角 */
 	overflow: hidden;
 	flex: 0 1 auto;
 }

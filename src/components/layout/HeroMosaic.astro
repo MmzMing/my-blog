@@ -41,7 +41,17 @@ const mosaicStyle = [
 			))}
 		</div>
 		<div class="home-hero__mosaic-complete" data-hero-mosaic-complete>
-			<img src={image} alt="" loading="eager" fetchpriority="high" decoding="async" />
+			{/* 宽高取 home.avif 的当前像素尺寸：既让首屏图片提前占好比例，
+			    也避免浏览器把 LCP 图当成无尺寸资源。换图时同步这两个值 */}
+			<img
+				src={image}
+				alt=""
+				width="2880"
+				height="1616"
+				loading="eager"
+				fetchpriority="high"
+				decoding="async"
+			/>
 		</div>
 		<!-- 照片描边：8 条从四角出发到边中点的笔画，d 由控制器按实测尺寸写入，
 		     减弱动效下没有 d、不渲染，边框回退为整图 box-shadow。
@@ -60,11 +70,14 @@ const mosaicStyle = [
 		{
 			overlay?.image && (
 				<div class="home-hero__photo-overlay" data-hero-photo-overlay>
+					{/* 尺寸对应 home2.avif 的当前像素尺寸，换图时同步 */}
 					<img
 						class="home-hero__photo-overlay-image"
 						src={overlay.image}
 						alt=""
 						aria-hidden="true"
+						width="3200"
+						height="1796"
 						loading="lazy"
 						decoding="async"
 					/>

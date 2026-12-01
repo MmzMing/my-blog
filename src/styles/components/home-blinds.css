@@ -761,24 +761,17 @@
 .home-blinds-scenes__bubbles {
 	position: absolute;
 	inset: 0;
-	/* 压在明信片之上（track 是 2），但仍让底部图片列表压在身前 */
-	z-index: 3;
+	/* 压在明信片之下（track 是 2）：弹幕只走顶部 1/4，偶尔与卡片上沿相交时
+	   也要让卡片盖住它，不能糊在照片上 */
+	z-index: 1;
 	overflow: hidden;
 	visibility: hidden;
 	pointer-events: none;
-	--home-blinds-bubble-ink: var(--deep-text);
-	/* 亮色下不用亮色光晕：暗字套白晕在浅底上是一圈脏雾。
-	   改用灰阶阶梯——近实的一圈描边收边，向下逐级变淡的投影托底 */
-	--home-blinds-bubble-shadow:
-		0 0 1px rgb(0 0 0 / 45%), 0 1px 2px rgb(0 0 0 / 32%),
-		0 2px 6px rgb(0 0 0 / 18%);
-}
-
-/* 暗色下弹幕取白字黑描边，保证从拼图底纹和照片上浮起来 */
-:root.dark .home-blinds-scenes__bubbles {
+	/* 弹幕飘在背景拼图上，那块底子本身黑白交错，只有白字+黑晕在两边都立得住 */
 	--home-blinds-bubble-ink: #ffffff;
 	--home-blinds-bubble-shadow:
-		0 0 2px rgb(0 0 0 / 55%), 0 1px 3px rgb(0 0 0 / 55%);
+		0 0 2px rgb(0 0 0 / 62%), 0 1px 3px rgb(0 0 0 / 58%),
+		0 2px 8px rgb(0 0 0 / 32%);
 }
 
 /* 外层只管位移：横向漂移的 transform 归它，落位高度、时长与远近透明度由控制器写在变量上 */
@@ -865,18 +858,20 @@
 /* 几何量定义在整层根节点上：各幕卡片共用同一套尺寸。
    过渡层的收缩终点量的是卡内 4:3 图框（[data-scene-frame]），不是整张明信片 */
 .home-blinds-scenes {
-	--home-blinds-scene-edge: 2px;
+	/* 纸面不再描边，边缘靠投影交代，所以这里只留几何占位 */
+	--home-blinds-scene-edge: 0px;
 	/* 明信片四周的厚纸边 */
 	--home-blinds-scene-pad: clamp(1rem, 1.9vw, 1.6rem);
 	/* 底栏预留高度：按「标题 + 完整日期」两行与说明两行的实际占高给，
 	   多留一行就是一屏里那条空带，所以贴着内容给 */
 	--home-blinds-scene-band-height: clamp(2.9rem, 5vh, 3.6rem);
+	/* 卡片整体放大一档：明信片是首页主角，之前偏小 */
 	--home-blinds-scene-photo-width: min(
-		44vw,
+		46vw,
 		52rem,
 		calc(
 			(
-				60vh - var(--home-blinds-scene-pad) * 2 -
+				62vh - var(--home-blinds-scene-pad) * 2 -
 					var(--home-blinds-scene-band-height)
 			) * 4 / 3
 		)
@@ -892,7 +887,9 @@
 		var(--home-blinds-scene-photo-height) + var(--home-blinds-scene-pad) * 2 +
 			var(--home-blinds-scene-band-height) + var(--home-blinds-scene-edge) * 2
 	);
-	/* 纸面与墨色不随主题翻转：明信片在深浅色底上都是同一张纸 */
+	/* 纸面与墨色默认不随主题翻转：明信片在浅色底上就是一张米白纸。
+	   暗色主题单独压一档深色纸（见下方 :root.dark 覆盖），否则整块米白
+	   在近黑背景上是一块刺眼的亮斑 */
 	--home-blinds-postcard-paper: #f9f3e4;
 	--home-blinds-postcard-ink: #4c4536;
 	--home-blinds-postcard-wood: oklch(
@@ -905,6 +902,20 @@
 	--home-blinds-scene-string-length: calc(
 		(var(--home-blinds-stage-height) - var(--home-blinds-scene-height)) / 2 +
 		max(8rem, 25vh)
+	);
+}
+
+/* 暗色下的深色相纸：纸面走暖灰阶、墨色反相成浅米，投影加深一档补回纸厚。
+   木夹与描边都从这两支派生，改这里即可整体跟着变 */
+:root.dark .home-blinds-scenes {
+	--home-blinds-postcard-paper: #302c26;
+	--home-blinds-postcard-ink: #ded3bd;
+	/* 木夹别跟着浅墨冲到纯白，压回中间调；高光也比纸面亮一档才看得见 */
+	--home-blinds-postcard-wood: oklch(
+		from var(--home-blinds-postcard-ink) 0.62 0.02 h
+	);
+	--home-blinds-postcard-highlight: oklch(
+		from var(--home-blinds-postcard-paper) calc(l + 0.3) 0 h
 	);
 }
 
@@ -973,16 +984,17 @@
 	border: var(--home-blinds-scene-edge) solid transparent;
 }
 
-/* 纸面、描边和投影共用边界，避免投影提前显露整张卡片。 */
+/* 纸面不描边：厚纸的边界交给两层投影——近处一圈窄影压出纸厚，
+   远处一层大范围柔影把卡片从背景上托起来 */
 .home-blinds-scene__paper {
 	position: absolute;
 	inset: calc(-1 * var(--home-blinds-scene-edge));
 	z-index: 0;
-	border: var(--home-blinds-scene-edge) solid var(--home-blinds-postcard-ink);
 	background: var(--home-blinds-postcard-paper);
 	box-shadow:
-		0 1.1rem 2.4rem rgb(0 0 0 / calc(0.22 * var(--scene-paper-reveal))),
-		0 0.25rem 0.7rem rgb(0 0 0 / calc(0.14 * var(--scene-paper-reveal)));
+		0 0.15rem 0.5rem rgb(0 0 0 / calc(0.2 * var(--scene-paper-reveal))),
+		0 1.6rem 3.4rem rgb(0 0 0 / calc(0.34 * var(--scene-paper-reveal))),
+		0 2.6rem 5.4rem rgb(0 0 0 / calc(0.18 * var(--scene-paper-reveal)));
 }
 
 .home-blinds-scene--composite .home-blinds-scene__paper {

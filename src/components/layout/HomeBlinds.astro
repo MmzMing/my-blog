@@ -25,8 +25,9 @@ const marqueeTapes = config.scenes.marquee.tapes.filter(
 );
 /** 每条胶带初始铺几份文字，控制器挂载后按胶带宽度补足 */
 const MARQUEE_SEED_REPEAT = 4;
-/** 气泡槽位上限：控制器按权重排出不重复队列，飘完一条回收再填下一条 */
-const BUBBLE_COUNT = 12;
+/** 气泡槽位上限：控制器按权重排出不重复队列，飘完一条回收再填下一条。
+ *  槽位多 = 同屏更密，弹幕才铺得满顶部那一条 */
+const BUBBLE_COUNT = 16;
 const bubbleMessages = config.scenes.bubbleMessages.filter(
 	(message) => (message.text ?? "").trim().length > 0,
 );

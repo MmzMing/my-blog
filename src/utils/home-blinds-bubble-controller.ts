@@ -13,12 +13,14 @@ export type BubbleSlot = {
 	text: HTMLElement;
 };
 
-/** 同屏气泡飘过一趟的时长区间（秒）：逐条随机，免得一排气泡齐步走 */
-const MIN_DURATION = 26;
-const MAX_DURATION = 46;
-/** 气泡纵向落位区间（占留言墙高度的百分比）：只在上半屏飘，避开下方明信片底栏 */
-const MIN_TOP_PERCENT = 4;
-const MAX_TOP_PERCENT = 48;
+/** 同屏气泡飘过一趟的时长区间（秒）：逐条随机，免得一排气泡齐步走。
+ *  时长压短 = 同屏密度更高，弹幕才像「一直在流」而不是零星飘过 */
+const MIN_DURATION = 19;
+const MAX_DURATION = 34;
+/** 气泡纵向落位区间（占留言墙高度的百分比）：只走顶部 1/4，
+ *  明信片从画面中部开始，弹幕留在它上方就不会压住卡片 */
+const MIN_TOP_PERCENT = 2;
+const MAX_TOP_PERCENT = 24;
 
 /**
  * 按字数分档的字号阶梯：字越少字越大，4 字以内一律最大档，
@@ -65,8 +67,10 @@ function randomBetween(min: number, max: number) {
 export type BubbleWall = {
 	/** 离屏与后台标签页停表：CSS 动画不会自己因为 visibility: hidden 而停下 */
 	setPaused: (paused: boolean) => void;
-	/** 往池子里追加几条（评论区捞回来的那条走这里），先去重再排入队列 */
+	/** 往池子里追加几条（真实留言不够多时与内置文案混排），先去重再排入队列 */
 	addMessages: (messages: BubbleMessage[]) => void;
+	/** 整池换成另一批文案（真实留言够多时用）：正在飞的气泡飞完这一趟再换新内容 */
+	replaceMessages: (messages: BubbleMessage[]) => void;
 };
 
 /**
@@ -105,7 +109,25 @@ export function startBubbleWall(options: {
 	addMessages(messages);
 	queue = buildWeightedQueue(pool);
 
-	if (bubbles.length === 0) return { setPaused, addMessages };
+	/**
+	 * 整池替换：清空文案池与排队，再把新文案灌进去。
+	 * 已经飞在屏上的气泡不打断（它们正处在可见路径上，换字会当场跳字），
+	 * 下一次 animationiteration 回收时自然改读新池。
+	 */
+	const replaceMessages = (incoming: BubbleMessage[]): void => {
+		pool.length = 0;
+		messageKeys.clear();
+		queue = [];
+		active.clear();
+		recent.length = 0;
+		lastPickBySlot.clear();
+		addMessages(incoming);
+		queue = buildWeightedQueue(pool);
+	};
+
+	// 没有槽位时整池替换无事可做；这里不返回上面的实现，避免它去碰尚未声明的槽位表
+	if (bubbles.length === 0)
+		return { setPaused, addMessages, replaceMessages: () => {} };
 
 	const slotByRoot = new Map(bubbles.map((slot) => [slot.root, slot]));
 	const lastPickBySlot = new Map<BubbleSlot, number>();
@@ -130,7 +152,12 @@ export function startBubbleWall(options: {
 		}
 		// 小池子没有其他可选内容时允许原槽继续用上一条，同屏仍不重复。
 		if (position < 0) position = queue.findIndex((index) => !active.has(index));
-		if (position < 0) return undefined;
+		if (position < 0) {
+			// 文案比槽位还少（真实留言刚过阈值时就是这种情形）：允许同屏重复，
+			// 弹幕本来就允许同一句飘两遍，总比让几颗气泡空着强
+			const reused = pool.findIndex((_, index) => index !== previous);
+			return reused < 0 ? undefined : reused;
+		}
 		return queue.splice(position, 1)[0];
 	};
 
@@ -212,11 +239,11 @@ export function startBubbleWall(options: {
 		{ signal },
 	);
 
-	return { setPaused, addMessages };
+	return { setPaused, addMessages, replaceMessages };
 }
 
-/** 一次捞多少条候选 */
-const COMMENT_SAMPLE_SIZE = 20;
+/** 一次捞多少条候选：池子要够填满一屏气泡，捞少了就只能退回内置文案 */
+const COMMENT_SAMPLE_SIZE = 40;
 /** 捞回来的留言最长留这么多字：气泡窄，再长就只剩一排省略号 */
 const MAX_COMMENT_LENGTH = 48;
 
@@ -242,30 +269,36 @@ function commentToPlainText(rendered: string): string {
 }
 
 /**
- * 从评论区捞一条真实留言，供调用方混进气泡池。
+ * 从评论区捞一批真实留言，供调用方整池替换或混进气泡池。
  * 直接打 Waline 的匿名 recent 接口（与留言板手写 /api/token 是同一套做法），没有用
  * @waline/api 的 getRecentComment：它声明返回数组，实际把 {errno,errmsg,data} 信封原样
  * 吐出来且不解包、不查 errno，自己发一次请求反而更准，还省掉一个 chunk。
- * 任何一步拿不到可用文本都返回 null，由调用方安静跳过——评论服务停了，首页不该跟着少一块东西。
+ * 任何一步拿不到可用文本都返回空数组，由调用方安静跳过——评论服务停了，首页不该跟着少一块东西。
  */
-export async function loadCommentBubble(options: {
+export async function loadCommentBubbles(options: {
 	serverURL: string;
 	lang: string;
 	weight: number;
 	signal: AbortSignal;
-}): Promise<BubbleMessage | null> {
+}): Promise<BubbleMessage[]> {
 	const { serverURL, lang, weight, signal } = options;
-	if (!serverURL || signal.aborted) return null;
+	if (!serverURL || signal.aborted) return [];
 	const response = await fetch(
 		`${serverURL.replace(/\/?$/u, "/")}api/comment?type=recent&count=${COMMENT_SAMPLE_SIZE}&lang=${encodeURIComponent(lang)}`,
 		{ signal },
 	);
-	if (!response.ok) return null;
+	if (!response.ok) return [];
 	const body: WalineRecentResponse = await response.json();
-	if (signal.aborted || body?.errno || !Array.isArray(body?.data)) return null;
-	const texts = body.data
-		.map((comment) => commentToPlainText(comment.comment ?? ""))
-		.filter((text) => text.length >= 2 && text.length <= MAX_COMMENT_LENGTH);
-	if (texts.length === 0) return null;
-	return { text: texts[Math.floor(Math.random() * texts.length)], weight };
+	if (signal.aborted || body?.errno || !Array.isArray(body?.data)) return [];
+	// 去重在这里做：调用方按条数判断「够不够撑满一屏」，重复的不能算数
+	const texts = Array.from(
+		new Set(
+			body.data
+				.map((comment) => commentToPlainText(comment.comment ?? ""))
+				.filter(
+					(text) => text.length >= 2 && text.length <= MAX_COMMENT_LENGTH,
+				),
+		),
+	);
+	return texts.map((text) => ({ text, weight }));
 }

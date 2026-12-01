@@ -1,24 +1,32 @@
 ---
 import { Picture } from "astro:assets";
+import type { CollectionEntry } from "astro:content";
 import * as path from "node:path";
+import CoverImage from "@components/common/CoverImage.astro";
 import Icon from "@components/common/Icon.astro";
 import type { ImageMetadata } from "astro";
 import { homeConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
+import type { CoverImageSource } from "@/types/cover-image";
 import {
 	getCategoryList,
 	getSortedPosts,
 	getTagList,
 } from "@/utils/content-utils";
+import { buildCoverImage, COVER_IMAGE_WIDTH } from "@/utils/cover-image";
 import { formatDateI18n } from "@/utils/date-utils";
 import {
 	countReadableCharacters,
 	formatCompactNumber,
 } from "@/utils/home-data-layer.js";
 import { getGuidePostSets } from "@/utils/home-guide-grid.js";
-import { getFallbackFormat, getImageFormats } from "@/utils/image-utils";
-import { getPostUrlBySlug } from "@/utils/url-utils";
+import {
+	getFallbackFormat,
+	getImageFormats,
+	processCoverImageSync,
+} from "@/utils/image-utils";
+import { getFileDirFromPath, getPostUrlBySlug } from "@/utils/url-utils";
 
 const posts = await getSortedPosts();
 const categories = await getCategoryList();
@@ -28,8 +36,44 @@ const totalWords = posts.reduce(
 	0,
 );
 const avgWords = posts.length > 0 ? Math.round(totalWords / posts.length) : 0;
-const { pinned: pinnedPosts, recent: recentPosts } = getGuidePostSets(posts, 4);
-const timelinePosts = recentPosts.slice(0, 6);
+
+/** 移动端首屏只留四张最新文章：置顶优先，其后按时间倒序，与桌面牌堆同一口径 */
+const MOBILE_LATEST_COUNT = 4;
+const { pinned: pinnedPool, recent: recentPool } = getGuidePostSets(
+	posts,
+	MOBILE_LATEST_COUNT,
+);
+const latestPosts = Array.from(
+	new Map(
+		[...pinnedPool, ...recentPool].map((post: CollectionEntry<"posts">) => [
+			post.id,
+			post,
+		]),
+	).values(),
+).slice(0, MOBILE_LATEST_COUNT);
+
+/** 封面同样在构建期解析，卡片里只负责摆放 */
+const latestItems = await Promise.all(
+	latestPosts.map(async (post) => {
+		const image = processCoverImageSync(post.data.image, post.id);
+		const cover: CoverImageSource | null = image
+			? await buildCoverImage({
+					image,
+					basePath: getFileDirFromPath(post.filePath || ""),
+					width: COVER_IMAGE_WIDTH,
+				})
+			: null;
+		return {
+			href: getPostUrlBySlug(post.id),
+			title: post.data.title,
+			description: post.data.description,
+			category: post.data.category || i18n(I18nKey.uncategorized),
+			date: formatDateI18n(post.data.published),
+			cover,
+		};
+	}),
+);
+
 const displayName = homeConfig.displayName || homeConfig.name;
 const bioText = Array.isArray(homeConfig.bio)
 	? homeConfig.bio[0] || ""
@@ -71,7 +115,7 @@ const statsShareId = umamiConfig?.shareId ?? "";
 	data-stats-base-url={statsBaseUrl}
 	data-stats-share-id={statsShareId}
 >
-	{/* 第一层：个人信息区 */}
+	{/* 单屏首屏：上半个人信息，下半最新文章卡带 + 统计 / 联系图标 */}
 	<section class="home-mobile-hero">
 		<div class="home-mobile-hero__main">
 			<div class="home-mobile-hero__avatar">
@@ -109,6 +153,73 @@ const statsShareId = umamiConfig?.shareId ?? "";
 			{bioText && <p class="home-mobile-hero__bio">{bioText}</p>}
 		</div>
 		<div class="home-mobile-hero__foot">
+			{latestItems.length > 0 && (
+				<div class="home-mobile-latest" data-mobile-latest>
+					<div class="home-mobile-latest__track" data-latest-track>
+						{latestItems.map((item, index) => (
+							<a
+								class:list={[
+									"home-mobile-latest__card",
+									item.cover ? "is-cover" : "is-plain",
+								]}
+								href={item.href}
+								data-latest-card
+							>
+								{item.cover ? (
+									<>
+										<span class="home-mobile-latest__media">
+											<CoverImage
+												cover={item.cover}
+												alt={item.title}
+												class="home-mobile-latest__img"
+												loading={index === 0 ? "eager" : "lazy"}
+											/>
+										</span>
+										<span class="home-mobile-latest__body">
+											<span class="home-mobile-latest__title">{item.title}</span>
+											<span class="home-mobile-latest__meta">
+												<span class="home-mobile-latest__category">
+													{item.category}
+												</span>
+												<span class="home-mobile-latest__date">{item.date}</span>
+											</span>
+										</span>
+									</>
+								) : (
+									<span class="home-mobile-latest__body">
+										<span class="home-mobile-latest__meta">
+											<span class="home-mobile-latest__category">
+												{item.category}
+											</span>
+											<span class="home-mobile-latest__date">{item.date}</span>
+										</span>
+										<span class="home-mobile-latest__title">{item.title}</span>
+										{item.description && (
+											<span class="home-mobile-latest__desc">
+												{item.description}
+											</span>
+										)}
+									</span>
+								)}
+							</a>
+						))}
+					</div>
+					{latestItems.length > 1 && (
+						<div class="home-mobile-latest__dots" data-latest-dots>
+							{latestItems.map((item, index) => (
+								<span
+									class:list={[
+										"home-mobile-latest__dot",
+										{ "is-active": index === 0 },
+									]}
+									data-latest-dot
+									data-dot-index={index}
+								/>
+							))}
+						</div>
+					)}
+				</div>
+			)}
 			<div class="home-mobile-stats-wrap">
 				<div
 					class="home-mobile-stats-popup"
@@ -193,83 +304,6 @@ const statsShareId = umamiConfig?.shareId ?? "";
 				}
 			</div>
 		</div>
-	</section>
-
-	{/* 第二层：内容区 */}
-	<section class="home-mobile-content">
-		<header class="home-mobile-head" data-mobile-head>
-			<h2 class="home-mobile-head__row" data-head-row>
-				<span class="home-mobile-head__index">01</span>
-				<span class="home-mobile-head__label">{i18n(I18nKey.pinnedPosts)}</span>
-			</h2>
-			<span class="home-mobile-head__en-mask">
-				<span class="home-mobile-head__en" data-head-en>
-					Featured
-				</span>
-			</span>
-			<span class="home-mobile-head__rule" data-head-rule />
-		</header>
-		{pinnedPosts.length > 0 ? (
-			<div class="home-mobile-deck" data-mobile-deck>
-				{pinnedPosts.map((post, index) => (
-					<article
-						class="home-mobile-deck__card"
-						data-deck-card=""
-						style={`--deck-index: ${index}`}
-					>
-						<div class="home-mobile-deck__card-inner">
-							<span class="home-mobile-deck__meta">
-								{post.data.category || i18n(I18nKey.uncategorized)} ·{" "}
-								{formatDateI18n(post.data.published)}
-							</span>
-							<a class="home-mobile-deck__link" href={getPostUrlBySlug(post.id)}>
-								{post.data.title}
-							</a>
-							{post.data.description && (
-								<p class="home-mobile-deck__desc">{post.data.description}</p>
-							)}
-						</div>
-					</article>
-				))}
-			</div>
-		) : (
-			<p class="home-mobile-empty">{i18n(I18nKey.noPinnedContent)}</p>
-		)}
-
-		<header class="home-mobile-head" data-mobile-head>
-			<h2 class="home-mobile-head__row" data-head-row>
-				<span class="home-mobile-head__index">02</span>
-				<span class="home-mobile-head__label">{i18n(I18nKey.latestUpdates)}</span>
-			</h2>
-			<span class="home-mobile-head__en-mask">
-				<span class="home-mobile-head__en" data-head-en>
-					Latest
-				</span>
-			</span>
-			<span class="home-mobile-head__rule" data-head-rule />
-		</header>
-		{timelinePosts.length > 0 ? (
-			<div class="home-mobile-timeline">
-				{timelinePosts.map((post) => (
-					<article class="home-mobile-timeline__item">
-						<a
-							class="home-mobile-timeline__title"
-							href={getPostUrlBySlug(post.id)}
-						>
-							{post.data.title}
-						</a>
-						<span class="home-mobile-timeline__category">
-							{post.data.category || i18n(I18nKey.uncategorized)}
-						</span>
-						<span class="home-mobile-timeline__date">
-							{formatDateI18n(post.data.published)}
-						</span>
-					</article>
-				))}
-			</div>
-		) : (
-			<p class="home-mobile-empty">{i18n(I18nKey.noPosts)}</p>
-		)}
 	</section>
 </div>
 
@@ -424,233 +458,125 @@ const statsShareId = umamiConfig?.shareId ?? "";
 		});
 	}
 
-	function initDeck(root: HTMLElement) {
-		const deck = root.querySelector<HTMLElement>("[data-mobile-deck]");
-		if (!deck) return;
-		const cards = Array.from(deck.querySelectorAll<HTMLElement>("[data-deck-card]"));
+	/**
+	 * 最新文章横滑：原生 scroll-snap 负责手势与惯性，脚本只同步下方圆点。
+	 * 不用 JS 驱动位移，是为了让「左右滑动」保持系统级手感（跟手、越界回弹、惯性）。
+	 */
+	function initLatestCarousel(root: HTMLElement) {
+		const track = root.querySelector<HTMLElement>("[data-latest-track]");
+		const dots = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-latest-dot]"),
+		);
+		if (!track || dots.length === 0) return;
+		const cards = Array.from(
+			track.querySelectorAll<HTMLElement>("[data-latest-card]"),
+		);
 		if (cards.length < 2) return;
 
-		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const SWIPE_THRESHOLD = 56;
-		const CYCLE_MS = 420;
-		const AUTO_INTERVAL = 5000;
-		const order = cards.slice();
-		let busy = false;
-		let autoTimer = 0;
-		let cycleTimer: number | undefined;
-		let isDisposed = false;
-		let isInView = false;
-		let isHovered = window.matchMedia("(hover: hover)").matches && deck.matches(":hover");
-		let isFocused = deck.contains(document.activeElement);
-
-		const topCard = () => order[0];
-
-		const applyLayout = () => {
-			order.forEach((card, index) => {
-				card.style.setProperty("--deck-index", String(index));
+		let frame = 0;
+		const syncDots = () => {
+			frame = 0;
+			// 卡片间距可能为 0，用首两张的位移差当步长，避免除零
+			const step =
+				cards.length > 1
+					? cards[1].offsetLeft - cards[0].offsetLeft
+					: track.clientWidth;
+			const index = step > 0
+				? Math.round(track.scrollLeft / step)
+				: 0;
+			const active = Math.min(Math.max(index, 0), dots.length - 1);
+			dots.forEach((dot, i) => {
+				dot.classList.toggle("is-active", i === active);
 			});
 		};
-
-		/** 翻页（传送带循环）：顶部卡沉到堆底 z 轴，沿堆叠路径向下滑入底层，其余卡上移补位 */
-		const advance = () => {
-			if (busy || isDisposed) return;
-			busy = true;
-			const top = topCard();
-			const lastIndex = order.length - 1;
-			// 清除拖拽内联位移，交回 CSS 变量驱动过渡；z 轴立即沉底 = 从其余卡背后滑过
-			top.style.transform = "";
-			top.classList.add("is-cycling");
-			top.style.setProperty("--deck-index", String(lastIndex));
-			order.slice(1).forEach((card, index) => {
-				card.style.setProperty("--deck-index", String(index));
-			});
-			const finishCycle = () => {
-				cycleTimer = undefined;
-				top.classList.remove("is-cycling");
-				order.shift();
-				order.push(top);
-				busy = false;
-			};
-			if (reduceMotion) finishCycle();
-			else cycleTimer = window.setTimeout(finishCycle, CYCLE_MS);
+		const onScroll = () => {
+			if (frame) return;
+			frame = window.requestAnimationFrame(syncDots);
 		};
 
-		const stopAuto = () => {
-			window.clearInterval(autoTimer);
-			autoTimer = 0;
-		};
-		const syncAuto = () => {
-			if (isDisposed || reduceMotion || !isInView || document.visibilityState !== "visible" || isHovered || isFocused || dragging) {
-				stopAuto();
-				return;
-			}
-			if (!autoTimer) autoTimer = window.setInterval(advance, AUTO_INTERVAL);
-		};
-
-		// —— 拖拽翻页 ——
-		let dragging = false;
-		let startY = 0;
-		let startT = 0;
-		let lastDeltaY = 0;
-		let lastVelocity = 0;
-		let suppressClick = false;
-
-		const onTouchStart = (event: TouchEvent) => {
-			if (busy || event.touches.length !== 1) return;
-			dragging = true;
-			startY = event.touches[0].clientY;
-			startT = performance.now();
-			lastDeltaY = 0;
-			lastVelocity = 0;
-			topCard().style.transition = "none";
-			stopAuto();
-		};
-		const onTouchMove = (event: TouchEvent) => {
-			if (!dragging) return;
-			// 阻止拖拽卡片时页面跟随滚动
-			if (event.cancelable) event.preventDefault();
-			const deltaT = performance.now() - startT;
-			const deltaY = event.touches[0].clientY - startY;
-			if (deltaT > 0) {
-				lastVelocity = ((deltaY - lastDeltaY) / deltaT) * 1000;
-				startT = performance.now();
-				lastDeltaY = deltaY;
-			}
-			topCard().style.transform = `translateY(${deltaY}px) scale(1)`;
-		};
-		const onTouchEnd = () => {
-			if (!dragging) return;
-			dragging = false;
-			const top = topCard();
-			top.style.transition = "";
-			top.style.transform = "";
-			if (Math.abs(lastDeltaY) > SWIPE_THRESHOLD || Math.abs(lastVelocity) > 500) {
-				suppressClick = true;
-				advance();
-			}
-			syncAuto();
-		};
-		const onClickCapture = (event: MouseEvent) => {
-			if (!suppressClick) return;
-			suppressClick = false;
-			if ((event.target as Element).closest("a")) event.preventDefault();
-		};
-
-		const onPointerEnter = (event: PointerEvent) => {
-			if (event.pointerType === "touch") return;
-			isHovered = true;
-			syncAuto();
-		};
-		const onPointerLeave = (event: PointerEvent) => {
-			if (event.pointerType === "touch") return;
-			isHovered = false;
-			syncAuto();
-		};
-		const onFocusIn = () => { isFocused = true; syncAuto(); };
-		const onFocusOut = (event: FocusEvent) => {
-			isFocused = event.relatedTarget instanceof Node && deck.contains(event.relatedTarget);
-			syncAuto();
-		};
-		const visibilityObserver = new IntersectionObserver((entries) => {
-			if (isDisposed) return;
-			for (const entry of entries) isInView = entry.isIntersecting;
-			syncAuto();
-		});
-
-		deck.addEventListener("touchstart", onTouchStart, { passive: true });
-		deck.addEventListener("touchmove", onTouchMove, { passive: false });
-		deck.addEventListener("touchend", onTouchEnd);
-		deck.addEventListener("touchcancel", onTouchEnd);
-		deck.addEventListener("click", onClickCapture, true);
-		deck.addEventListener("pointerenter", onPointerEnter);
-		deck.addEventListener("pointerleave", onPointerLeave);
-		deck.addEventListener("focusin", onFocusIn);
-		deck.addEventListener("focusout", onFocusOut);
-		document.addEventListener("visibilitychange", syncAuto);
-		applyLayout();
-		visibilityObserver.observe(deck);
+		track.addEventListener("scroll", onScroll, { passive: true });
+		syncDots();
 		cleanups.push(() => {
-			isDisposed = true;
-			stopAuto();
-			if (cycleTimer !== undefined) window.clearTimeout(cycleTimer);
-			visibilityObserver.disconnect();
-			document.removeEventListener("visibilitychange", syncAuto);
-			deck.removeEventListener("touchstart", onTouchStart);
-			deck.removeEventListener("touchmove", onTouchMove);
-			deck.removeEventListener("touchend", onTouchEnd);
-			deck.removeEventListener("touchcancel", onTouchEnd);
-			deck.removeEventListener("click", onClickCapture, true);
-			deck.removeEventListener("pointerenter", onPointerEnter);
-			deck.removeEventListener("pointerleave", onPointerLeave);
-			deck.removeEventListener("focusin", onFocusIn);
-			deck.removeEventListener("focusout", onFocusOut);
-			cards.forEach((card, index) => {
-				card.classList.remove("is-cycling");
-				card.style.transform = "";
-				card.style.transition = "";
-				card.style.setProperty("--deck-index", String(index));
-				card.getAnimations().forEach((animation) => animation.cancel());
-			});
+			track.removeEventListener("scroll", onScroll);
+			if (frame) window.cancelAnimationFrame(frame);
+			frame = 0;
 		});
 	}
 
-	/** 入场动效：开场遮罩 + 依次分层进场；滚动分区标题/卡片/时间线 reveal + 轻视差 */
+	/** 入场动效：首屏分层进场（头像 → 名字 → 简介 → 文章卡 → 统计/联系） */
 	async function initEntrance(root: HTMLElement, generation: number): Promise<void> {
 		let revertEntrance: Cleanup | undefined;
 		try {
-			const [{ gsap }, { ScrollTrigger }] = await Promise.all([
-				import("gsap"),
-				import("gsap/ScrollTrigger"),
-			]);
+			// 只剩首屏入场，不再需要 ScrollTrigger，省掉一份滚动插件
+			const { gsap } = await import("gsap");
 			if (generation !== mobileGeneration || !root.isConnected) return;
-			gsap.registerPlugin(ScrollTrigger);
 			const q = gsap.utils.selector(root);
 			// gsap 3.15 起 context() 首参为空时返回 ambient context 而非新建实例，
 			// 必须传函数；与 home-hero-controller 的写法保持一致。
 			const ctx = gsap.context(() => {}, root);
 			revertEntrance = () => ctx.revert();
-			// 先登记清理，初始化中途失败也能撤销已创建的动画和 ScrollTrigger。
+			// 先登记清理，初始化中途失败也能撤销已创建的动画。
 			cleanups.push(revertEntrance);
 			ctx.add(() => {
 				// CSS 预隐藏的百分比位移在 computed 中会解析为 px，先归一到 GSAP 的百分比状态
 				gsap.set(q(".home-mobile-hero__name-char"), { yPercent: 120, y: 0 });
-				gsap.set(q(".home-mobile-head__en"), { yPercent: 110, y: 0, skewY: 4 });
 
-				// —— 入场：依次从上往下分层进场 ——
-			gsap
-				.timeline()
-				.to(
-					q(".home-mobile-hero__avatar"),
-					{ clipPath: "circle(75%)", scale: 1, duration: 1.15, ease: "expo.out" },
-					0,
-				)
-				.to(
-					q(".home-mobile-hero__name-char"),
-					{ yPercent: 0, duration: 1.05, ease: "power4.out", stagger: 0.05 },
-					0.2,
-				)
-				.fromTo(
-					q(".home-mobile-hero__name"),
-					{ scaleX: 1.05 },
-					{ scaleX: 1, duration: 0.9, ease: "expo.out" },
-					0.25,
-				)
-				.to(
-					q(".home-mobile-hero__occupation"),
-					{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
-					0.55,
-				)
-				.to(
-					q(".home-mobile-hero__bio"),
-					{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
-					0.7,
-				)
-				.to(
+				// —— 入场：从上往下分层进场，文章卡带单独收尾 ——
+				const latest = root.querySelector<HTMLElement>("[data-mobile-latest]");
+				// 位移放在卡带外层（track 有 overflow，卡片自己下移会被裁掉），
+				// 卡片只做缩放 + 淡入，逐个错开
+				const tl = gsap
+					.timeline()
+					.to(
+						q(".home-mobile-hero__avatar"),
+						{ clipPath: "circle(75%)", scale: 1, duration: 1.15, ease: "expo.out" },
+						0,
+					)
+					.to(
+						q(".home-mobile-hero__name-char"),
+						{ yPercent: 0, duration: 1.05, ease: "power4.out", stagger: 0.05 },
+						0.2,
+					)
+					.fromTo(
+						q(".home-mobile-hero__name"),
+						{ scaleX: 1.05 },
+						{ scaleX: 1, duration: 0.9, ease: "expo.out" },
+						0.25,
+					)
+					.to(
+						q(".home-mobile-hero__occupation"),
+						{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
+						0.55,
+					)
+					.to(
+						q(".home-mobile-hero__bio"),
+						{ y: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
+						0.7,
+					);
+				if (latest) {
+					tl.to(
+						latest,
+						{ y: 0, duration: 1.1, ease: "expo.out" },
+						0.8,
+					)
+						.to(
+							q(".home-mobile-latest__card"),
+							{
+								scale: 1,
+								opacity: 1,
+								duration: 0.9,
+								ease: "power3.out",
+								stagger: 0.09,
+							},
+							0.86,
+						)
+						.to(q(".home-mobile-latest__dots"), { opacity: 1, duration: 0.6, ease: "power2.out" }, 1.15);
+				}
+				tl.to(
 					q(".home-mobile-stats-wrap"),
 					{ y: 0, opacity: 1, duration: 1, ease: "expo.out" },
-					0.85,
-				)
-				.to(
+					1.0,
+				).to(
 					q(".home-mobile-social__btn"),
 					{
 						scale: 1,
@@ -659,73 +585,8 @@ const statsShareId = umamiConfig?.shareId ?? "";
 						ease: "back.out(1.7)",
 						stagger: 0.06,
 					},
-					1.0,
+					1.15,
 				);
-
-				// —— 分区标题：英文大字遮罩进场（大幅位移+归正斜切）→ 行标签 → 线条生长 ——
-				q("[data-mobile-head]").forEach((head) => {
-					const en = head.querySelector(".home-mobile-head__en");
-					const row = head.querySelector(".home-mobile-head__row");
-					const rule = head.querySelector(".home-mobile-head__rule");
-					const t = gsap.timeline({
-						scrollTrigger: { trigger: head, start: "top 85%", once: true },
-					});
-					if (en)
-						t.to(
-							en,
-							{ yPercent: 0, skewY: 0, duration: 1.15, ease: "expo.out" },
-							0,
-						);
-					if (row)
-						t.to(
-							row,
-							{ x: 0, opacity: 1, duration: 0.8, ease: "power3.out" },
-							0.35,
-						);
-					if (rule)
-						t.to(
-							rule,
-							{ scaleX: 1, duration: 0.9, ease: "expo.out" },
-							0.4,
-						);
-				});
-
-				// —— 置顶卡堆：内层依次上浮（外壳留给滚动视差，互不冲突） ——
-				const deck = root.querySelector<HTMLElement>("[data-mobile-deck]");
-				if (deck) {
-					gsap.to(q(".home-mobile-deck__card-inner"), {
-						y: 0,
-						opacity: 1,
-						scale: 1,
-						duration: 1.05,
-						ease: "expo.out",
-						stagger: 0.09,
-						scrollTrigger: { trigger: deck, start: "top 82%", once: true },
-					});
-					gsap.to(deck, {
-						y: -14,
-						ease: "none",
-						scrollTrigger: {
-							trigger: deck,
-							start: "top bottom",
-							end: "bottom top",
-							scrub: 0.6,
-						},
-					});
-				}
-
-				// —— 时间线：条目从左侧依次滑入 ——
-				const timeline = root.querySelector(".home-mobile-timeline");
-				if (timeline) {
-					gsap.to(q(".home-mobile-timeline__item"), {
-						x: 0,
-						opacity: 1,
-						duration: 0.85,
-						ease: "power3.out",
-						stagger: 0.07,
-						scrollTrigger: { trigger: timeline, start: "top 85%", once: true },
-					});
-				}
 			});
 		} catch {
 			if (generation !== mobileGeneration || !root.isConnected) return;
@@ -750,7 +611,7 @@ const statsShareId = umamiConfig?.shareId ?? "";
 		root.classList.toggle("is-anim", !reduceMotion);
 		initVisitStats(root);
 		initStatPopups(root);
-		initDeck(root);
+		initLatestCarousel(root);
 		// 只等待模块加载与动画登记，不等待入场时间轴或滚动动画播放结束。
 		if (!reduceMotion) await initEntrance(root, generation);
 	}

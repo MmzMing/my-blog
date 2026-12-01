@@ -334,7 +334,7 @@ const statBoxes: {
 													cover={item.cover}
 													alt={item.title}
 													class="post-card__img"
-													loading={i < 3 ? "eager" : "lazy"}
+													loading={i === 0 ? "eager" : "lazy"}
 												/>
 											</div>
 										) : (

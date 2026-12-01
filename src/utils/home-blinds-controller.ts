@@ -1,6 +1,6 @@
 import {
 	type BubbleMessage,
-	loadCommentBubble,
+	loadCommentBubbles,
 	startBubbleWall,
 } from "@/utils/home-blinds-bubble-controller";
 import { startBlindsImageRail } from "@/utils/home-blinds-image-rail-controller";
@@ -47,6 +47,8 @@ const BLIND_COUNT = 8;
 const BLIND_STAGGER_SHARE = 0.52;
 const REVEAL_CATCH_UP_DURATION = 1.02;
 const STAGE_MIN_DURATION = 0.14;
+/* 一次跨度再大也在这个时长内收尾，减速曲线前段本来就快，不必拖长 */
+const STAGE_MAX_DURATION = 0.62;
 const ENTRY_END = 0.54;
 const HEADLINE_START = 0.2;
 const GLASS_OPEN_START = 0.56;
@@ -63,10 +65,14 @@ const GALLERY_OUTRO_START = 1.88;
 const GALLERY_END = 2.22;
 const GALLERY_SIDE_SCALE = 0.8;
 const GALLERY_OUTRO_SCALE = 0.9;
+/** 真实留言达到这个条数才整池替换内置文案，否则混排 */
+const COMMENT_MIN_FOR_PURE = 10;
 const WHEEL_AXIS_IDLE = 150;
 const SWAY_MAX_ANGLE = 6;
 const SWAY_SPRING = 125;
-const SWAY_DAMPING = 11;
+/* 阻尼比 ≈ 0.67（临界值 2√k）：停手后几乎不过冲，摆回一次就稳住；
+   原来是 11（≈0.49），收尾会反向多摆一下，看着像卡片在抖 */
+const SWAY_DAMPING = 15;
 const SWAY_RELEASE_DELAY = 48;
 /** 视差起始缩放：上下各留出 (1.18 - 1) / 2 = 9% 的位移余量，位移期间不露边 */
 const BACKGROUND_ENTER_SCALE = 1.18;
@@ -213,6 +219,8 @@ function setupScenes(
 	const first = scenes[0];
 	const lastIndex = scenes.length - 1;
 	const captions = scenes.map(({ card }) => createSceneCaption(gsap, card));
+	// 字幕只入场一次：播完就停在终态，往回滚或横向滑走都不再重播 / 消失
+	const captionPlayed = scenes.map(() => false);
 	const stands = selectRequired<HTMLElement>(section, "[data-scenes-stands]");
 	const standsTrack = selectRequired<HTMLElement>(
 		stands,
@@ -361,7 +369,9 @@ function setupScenes(
 			sizes.photoHeight / 2 -
 			cardHeight / 2 +
 			(sizes.viewportHeight - sizes.stageHeight) / 2;
-		sizes.step = sizes.photoWidth + Math.max(150, viewportBounds.width * 0.16);
+		// 卡与卡之间留呼吸缝，但缝不能比卡宽太多：卡片放大后原来的 24vw 会把
+		// 左右两张邻卡整张推出视口，「一排挂在绳上」的观感就没了
+		sizes.step = sizes.photoWidth + Math.max(160, viewportBounds.width * 0.16);
 
 		const { naturalWidth, naturalHeight } = portalImage;
 		if (!naturalWidth || !naturalHeight) return;
@@ -385,19 +395,30 @@ function setupScenes(
 		images.filter((image) => !image.hasAttribute("src") || !image.complete),
 	);
 
+	/**
+	 * 真实留言与内置文案的取舍：
+	 * - 没加载完 / 加载失败：一直用内置的（气泡墙启动时就是内置池，什么都不做即可）；
+	 * - 加载到足够多（≥ COMMENT_MIN_FOR_PURE 条）：整池换成真实留言；
+	 * - 只捞到几条：与内置文案混排，避免屏幕只剩三两句话来回飘。
+	 */
 	const requestCommentBubble = (): void => {
 		if (requestedComment) return;
 		requestedComment = true;
 		const source = config.scenes.commentBubble;
 		if (!source.enabled) return;
-		void loadCommentBubble({
+		void loadCommentBubbles({
 			serverURL: source.serverURL,
 			lang: source.lang,
 			weight: source.weight,
 			signal,
 		})
-			.then((message) => {
-				if (message && !signal.aborted) bubbleWall.addMessages([message]);
+			.then((messages) => {
+				if (signal.aborted || messages.length === 0) return;
+				if (messages.length >= COMMENT_MIN_FOR_PURE) {
+					bubbleWall.replaceMessages(messages);
+					return;
+				}
+				bubbleWall.addMessages(messages);
 			})
 			.catch(() => {
 				// 评论服务失败时继续使用本地留言。
@@ -528,17 +549,27 @@ function setupScenes(
 				String(smoothstep(progressBetween(assembly, 0.4, 0.72))),
 			);
 			if (index === 0) {
-				const paper = smoothstep(progressBetween(position, PAPER_START, 1.1));
+				// 纸面必须在图框交接（PHOTO_HANDOFF）之前收干净：
+				// 卡片放大后，残留的纸边会在缩放中变成一圈明显的深色框，
+				// 看着像画面在抖，所以让它跟着收缩一起快速归零。
+				const paper = smoothstep(
+					progressBetween(position, SHRINK_START, SHRINK_START + 0.09),
+				);
 				scene.swing.style.setProperty("--scene-paper-reveal", String(paper));
 				scene.photo.style.visibility =
 					position >= PHOTO_HANDOFF ? "" : "hidden";
 			}
 
-			const focus = 1 - smoothstep(progressBetween(distance, 0.23, 0.94));
-			const caption = smoothstep(progressBetween(position, 1.02, 1.3));
-			captions[index].progress(
-				focus * caption * (1 - smoothstep(progressBetween(outro, 0.06, 0.54))),
-			);
+			// 卡片靠近中线且整排已就位时，字幕播一次就定格；
+			// 之后不再随滚动 scrub，省掉反复重排，也不会滑到左侧时被“删掉”
+			if (!captionPlayed[index]) {
+				const focus = 1 - smoothstep(progressBetween(distance, 0.23, 0.94));
+				const ready = smoothstep(progressBetween(position, 1.02, 1.3));
+				if (focus * ready > 0.02) {
+					captionPlayed[index] = true;
+					captions[index].play();
+				}
+			}
 		}
 	};
 
@@ -599,9 +630,13 @@ function setupScenes(
 		);
 	}
 
+	/* 滚动与动画进度之间是一段「追赶」：ease 不能是 none。
+	   none 是匀速逼近，手指一停就原地急刹，明信片墙看着像被卡住；
+	   换成减速曲线后末段自动收力，停下时是滑进去而不是撞停。
+	   时长也压短并封顶，滚动过程中跟手不会因为缓动而拖影 */
 	const advanceStage = gsap.quickTo(stageMotion, "progress", {
 		duration: REVEAL_CATCH_UP_DURATION,
-		ease: "none",
+		ease: "power3.out",
 		onUpdate: () => renderStage(),
 	});
 	const syncScroll = (trigger: ScrollTriggerInstance, settle = false): void => {
@@ -635,9 +670,12 @@ function setupScenes(
 		if (target !== stageTarget) {
 			stageTarget = target;
 			advanceStage(target).duration(
-				Math.max(
-					STAGE_MIN_DURATION,
-					Math.abs(target - stageMotion.progress) * REVEAL_CATCH_UP_DURATION,
+				Math.min(
+					STAGE_MAX_DURATION,
+					Math.max(
+						STAGE_MIN_DURATION,
+						Math.abs(target - stageMotion.progress) * REVEAL_CATCH_UP_DURATION,
+					),
 				),
 			);
 		}

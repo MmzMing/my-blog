@@ -93,6 +93,57 @@
 	object-fit: cover;
 }
 
+/* 悬停：封面模糊压暗并轻微放大，中央浮出「去阅读」 */
+.related-card__media img {
+	transition:
+		filter 260ms ease,
+		transform 260ms ease;
+}
+
+.related-card__read {
+	position: absolute;
+	right: 0.6rem;
+	bottom: 0.6rem;
+	display: grid;
+	place-items: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 16%);
+	color: #fff;
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+	opacity: 0;
+	transform: translateY(0.25rem) scale(0.92);
+	transition:
+		opacity 200ms ease,
+		transform 200ms ease;
+	pointer-events: none;
+}
+
+/* 触屏没有 hover，避免点一下后卡片一直糊着 */
+@media (hover: hover) {
+	.related-card--cover:hover .related-card__media img {
+		filter: blur(5px) brightness(0.7);
+		transform: scale(1.03);
+	}
+
+	.related-card--cover:hover .related-card__read {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.related-card--cover:focus-visible .related-card__media img {
+	filter: blur(5px) brightness(0.7);
+	transform: scale(1.03);
+}
+
+.related-card--cover:focus-visible .related-card__read {
+	opacity: 1;
+	transform: translateY(0);
+}
+
 /* 有封面：渐变遮罩 + 底部白字（深浅主题通用，遮罩保证对比度） */
 .related-card--cover .related-card__scrim {
 	position: absolute;
@@ -106,7 +157,8 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	padding: 0.6rem 0.75rem;
+	/* 右侧留出右下角「去阅读」图标的位置，避免长标题压到图标上 */
+	padding: 0.6rem 2.6rem 0.6rem 0.75rem;
 	display: flex;
 	flex-direction: column;
 	gap: 0.15rem;
@@ -148,10 +200,6 @@
 	color: var(--meta-divider);
 }
 
-.related-card:hover .related-card__title {
-	text-decoration: underline;
-}
-
 /* 底部相关文章：宽屏（与目录面板同条件）整体隐藏，HTML 仍在 */
 @media (min-width: 96rem) and (hover: hover) and (pointer: fine) {
 	.related-posts--bottom {
@@ -160,7 +208,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.related-card__media img {
+	.related-card__media img,
+	.related-card__read {
 		transition: none;
+	}
+
+	.related-card--cover:hover .related-card__media img,
+	.related-card--cover:focus-visible .related-card__media img {
+		transform: none;
 	}
 }

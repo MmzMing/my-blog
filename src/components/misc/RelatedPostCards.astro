@@ -55,6 +55,14 @@ const { cards } = Astro.props;
 								{[card.category, card.dateText].filter(Boolean).join(" · ")}
 							</span>
 						</span>
+						{card.cover && (
+							<span class="related-card__read" aria-hidden="true">
+								<Icon
+									name="material-symbols:arrow-outward-rounded"
+									class="h-4 w-4"
+								/>
+							</span>
+						)}
 					</a>
 				</li>
 			))

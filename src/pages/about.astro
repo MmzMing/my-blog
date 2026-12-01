@@ -9,6 +9,8 @@ import { siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
+// 关于页正文由 MDX 渲染，代码块样式在这里按页引入
+import "@/styles/expressive-code.css";
 
 // 页面开关：关闭时重定向到 404（与 friends / sponsor 等页面保持一致）
 if (!siteConfig.pages.about) {
