@@ -25,23 +25,65 @@ const relpaysEnabled = relpays?.enabled ?? false;
 const relpaysSampleRate = relpays?.sampleRate ?? 0.15;
 const relpaysMaskLevel = relpays?.maskLevel ?? "moderate";
 const relpaysMaxDuration = relpays?.maxDuration ?? 300000;
-const relpaysBlockSelector = relpays?.blockSelector?.trim();
+// define:vars 会逐个序列化成 const，undefined 没有可靠写法，统一先落成空串
+const umamiScriptUrl = scriptUrl ?? "";
+const umamiBlockSelector = relpays?.blockSelector?.trim() ?? "";
 ---
 
+<!-- 统计脚本不在首屏就拉：首页加载页盖着的时候它只会和必要资源抢带宽。
+     等加载页退场（firefly:page-loader-hidden）后再注入；没有加载页的页面
+     等 window load 之后立刻注入。 -->
 <script
 	is:inline
 	data-swup-ignore-script
-	async
-	src={scriptUrl}
-	data-website-id={websiteId}
-	data-performance={collectWebVitals ? "true" : undefined}
-	data-sample-rate={relpaysEnabled ? String(relpaysSampleRate) : undefined}
-	data-mask-level={relpaysEnabled ? relpaysMaskLevel : undefined}
-	data-max-duration={relpaysEnabled ? String(relpaysMaxDuration) : undefined}
-	data-block-selector={
-		relpaysEnabled && relpaysBlockSelector ? relpaysBlockSelector : undefined
-	}
-></script>
+	define:vars={{
+		websiteId,
+		umamiScriptUrl,
+		collectWebVitals,
+		relpaysEnabled,
+		relpaysSampleRate,
+		relpaysMaskLevel,
+		relpaysMaxDuration,
+		umamiBlockSelector,
+	}}
+>
+	;(() => {
+		// 与 src/utils/page-loader-controller.js 的 LOADER_HIDDEN_EVENT 保持一致
+		const LOADER_HIDDEN_EVENT = 'firefly:page-loader-hidden'
+		let started = false
+
+		const inject = () => {
+			if (started || !umamiScriptUrl) return
+			started = true
+			const script = document.createElement('script')
+			script.async = true
+			script.src = umamiScriptUrl
+			script.dataset.websiteId = websiteId
+			if (collectWebVitals) script.dataset.performance = 'true'
+			if (relpaysEnabled) {
+				script.dataset.sampleRate = String(relpaysSampleRate)
+				script.dataset.maskLevel = relpaysMaskLevel
+				script.dataset.maxDuration = String(relpaysMaxDuration)
+				if (umamiBlockSelector) script.dataset.blockSelector = umamiBlockSelector
+			}
+			document.head.appendChild(script)
+		}
+
+		document.addEventListener(LOADER_HIDDEN_EVENT, inject, { once: true })
+
+		const afterLoad = () => {
+			const loader = document.getElementById('page-loader')
+			const isLoaderCovering =
+				!!loader && !loader.hidden && !loader.classList.contains('page-loader--hidden')
+			// 加载页还盖着就交给 hidden 事件；没有加载页（窄屏 / 未启用）直接注入
+			if (isLoaderCovering) return
+			inject()
+		}
+
+		if (document.readyState === 'complete') afterLoad()
+		else window.addEventListener('load', afterLoad, { once: true })
+	})()
+</script>
 
 {
 	trackOutboundLinks && (

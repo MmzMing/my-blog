@@ -1,0 +1,11 @@
+Permanent Marker
+Author: Font Diner (Stuart Sandler) — https://www.fontdiner.com/
+Source: Google Fonts — https://fonts.google.com/specimen/Permanent+Marker
+File: latin subset only (U+0000-00FF 等基础拉丁字符), 400 字重
+
+用于首页封面第一形态的主标题（displayName）。粗马克笔、直立、边缘带毛刺，
+是免费字体（SIL OFL 1.1，可商用）里最接近夸克那种手绘 wordmark 的一档。
+只有 latin 子集，标题里若出现中文会自动回退到站点的无衬线字体。
+
+许可：SIL Open Font License 1.1（可免费商用、可再分发，保留本说明即可）。
+许可证全文：https://openfontlicense.org/open-font-license-official-text/

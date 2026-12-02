@@ -443,17 +443,33 @@ html:has(.home-hero) #top-row {
 	container-type: size;
 	place-content: center;
 	justify-items: center;
-	gap: clamp(0.6rem, 1.6vh, 1.2rem);
+	/* 标题与副标题之间的缝：马克笔字身比之前的无衬线更实，缝收一半才不显得散 */
+	gap: clamp(0.28rem, 0.8vh, 0.6rem);
 	color: var(--cover-ink);
 	pointer-events: none;
 }
 
+/* 封面主标题的手绘马克笔体：Permanent Marker（SIL OFL 1.1，来源与说明见
+   /fonts/SOURCE-permanent-marker.txt）。粗、直立、边缘带毛刺，是免费字体里最接近
+   夸克那种手绘 wordmark 的一档；只有 latin 子集，非拉丁字符回退到无衬线。 */
+@font-face {
+	font-family: "Permanent Marker";
+	src: url("/fonts/permanent-marker-latin.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
 .home-hero__cover-title {
-	font-family: var(--font-sans);
+	font-family: "Permanent Marker", var(--font-sans);
 	font-size: min(19cqh, 10.6cqi);
-	font-weight: 760;
-	line-height: 0.92;
+	/* 手写体只有 400，写 760 会让浏览器伪粗体把笔画糊成一团 */
+	font-weight: 400;
+	font-synthesis: none;
+	/* 马克笔的笔画会挑出字身，行高和左右内边距都要放宽一点 */
+	line-height: 1.06;
 	letter-spacing: 0;
+	padding-inline: 0.04em;
 	white-space: nowrap;
 }
 
@@ -465,8 +481,6 @@ html:has(.home-hero) #top-row {
 	font-size: min(5.2cqh, 2.9cqi);
 	font-weight: 400;
 	letter-spacing: 0;
-	/* 左高右低：标题末尾的 g 有下伸，副标题右端跟着往下走才不顶到它 */
-	transform: rotate(1.4deg);
 	white-space: nowrap;
 }
 

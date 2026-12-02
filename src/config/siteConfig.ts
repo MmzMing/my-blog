@@ -162,15 +162,11 @@ export const siteConfig: SiteConfig = {
 	// <img>，WebP 无碍）互不相干，两者是同一份美术的不同编码，并非重复配置
 	defaultOgImage: "/assets/images/aut-master.jpg",
 
-	// 页面加载动画配置
+	// 页面加载动效配置
 	pageLoader: {
-		// 是否启用（进入首页时的全屏加载动效）
-		enabled: false,
-		// 加载动画图路径（public 目录）
-		image: "/assets/images/loading/feibi-loading.webp",
-		// 图片宽高（避免布局偏移）
-		width: 960,
-		height: 540,
+		// 是否启用（进入首页时的全屏加载动效）。仅桌面端生效：
+		// 动效结束要把那对眼睛飞进灵动岛，而灵动岛本身只在 >=1024px 渲染
+		enabled: true,
 	},
 
 	// 页面开关配置 - 控制特定页面的访问权限，设为false会返回404

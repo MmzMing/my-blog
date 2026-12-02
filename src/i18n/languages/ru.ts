@@ -438,7 +438,6 @@ export const ru: Translation = {
 
 	// ===== 弹窗 / 杂项 =====
 	[Key.pageLoading]: "Загрузка страницы",
-	[Key.pageLoadingAnimation]: "Анимация загрузки",
 	[Key.categoryFolderMeta]: "{posts} статей · {tags} тегов",
 	[Key.iconNotFound]: "Иконка не найдена: {icon}",
 	[Key.aboutSitePrefix]: "Об авторе: ",

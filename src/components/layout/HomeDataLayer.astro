@@ -648,10 +648,11 @@ const statBoxes: {
 		cleanupHomeDataLayer();
 		const layer = document.getElementById("home-data-layer");
 		if (!layer) return;
-		initVisitStats(layer);
 		// 加载页还盖着时就开始描线等于白播；该函数自带 10s 上限，不会永久挂住
 		await waitForPageLoaderHidden();
 		if (!layer.isConnected) return;
+		// 访客统计是外部请求，不参与首屏加载判定，等加载页退场后再发
+		initVisitStats(layer);
 		cleanups.push(bootHomeGuide(layer));
 		cleanups.push(bootHomeIndexScene(layer));
 	}

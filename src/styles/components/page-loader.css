@@ -1,40 +1,238 @@
-.page-loader {
-	--page-loader-size: clamp(18rem, 60vw, 36rem);
-	--page-loader-bg: #fff;
+/* ============================================================
+   首页加载动效
+   - 全屏底色 + 居中液态气泡 + 环形进度（12 点起笔，顺时针铺开）；
+   - 加载完成后圆环模糊淡出，气泡缩小滑进灵动岛的小形象位置；
+   - 只在桌面端启用：窄屏没有灵动岛，也就没有落点（见文件末尾的媒体查询）。
+   时序与 src/utils/page-loader-controller.js 的 EXIT_* 常量一一对应。
+   ============================================================ */
 
+.page-loader {
 	position: fixed;
 	inset: 0;
 	z-index: 10000;
-	display: grid;
-	place-items: center;
-	background: var(--page-loader-bg);
-	opacity: 1;
 	visibility: visible;
 	pointer-events: auto;
-	transition:
-		opacity 220ms ease,
-		visibility 220ms ease;
 }
 
-.page-loader::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	background: rgba(0, 0, 0, 0.42);
-	opacity: 0;
-	transition: opacity 220ms ease;
+/* 退场一开始就放开点击：气泡飞行途中页面已经可以操作 */
+.page-loader--exiting {
 	pointer-events: none;
-}
-
-:root.dark .page-loader::after {
-	opacity: 1;
 }
 
 .page-loader--hidden {
-	opacity: 0;
 	visibility: hidden;
 	pointer-events: none;
+}
+
+.page-loader__backdrop {
+	position: absolute;
+	inset: 0;
+	background: var(--page-bg);
+}
+
+/* ---------------------------------------------------------------- 舞台
+   环、气泡、百分比全部绝对定位，位置用「50% + 负外边距」算死：
+   不经过 grid 的轨道计算，也不经过 flex 的对齐，
+   所以不会被某个更宽的子元素挤到别的行/列里去。 */
+.page-loader__stage {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 240px;
+	height: 240px;
+	/* 环 240 + 标签 38 作为一整块居中，环心因此比视口中心高 19px */
+	margin-left: -120px;
+	margin-top: -139px;
+	overflow: visible;
+}
+
+.page-loader__ring {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 240px;
+	height: 240px;
+	overflow: visible;
+	/* 起点从 3 点挪到 12 点，弧线才会顺时针铺开 */
+	transform: rotate(-90deg);
+	will-change: opacity, filter, transform;
+}
+
+.page-loader__ring-arc {
+	fill: none;
+	stroke: var(--primary);
+	stroke-width: 10;
+	stroke-linecap: round;
+	/* pathLength=100：dashoffset 直接就是「未完成百分比」，
+	   进度由控制器每帧写 --page-loader-progress，只增不减 */
+	stroke-dasharray: 100;
+	stroke-dashoffset: calc(100 - var(--page-loader-progress, 0) * 100);
+}
+
+/* ---------------------------------------------------------------- 液态气泡
+   From Uiverse.io by sanjanaare_1029 - https://uiverse.io/sanjanaare_1029/horrible-fly-78
+   MIT License, Copyright (c) sanjanaare_1029 (Sanjana Arefin Nisa)
+
+   搬过来的是「液态气泡」：border-radius 循环形变 + 轻晃。
+   配色走黑白同调：亮色是白气泡、暗色是黑气泡，体积全靠阴影（外投影 + 内高光/内暗边）
+   撑出来，不再用灰渐变 —— 和站点「只用中性色、靠光影分层」的做法一致。
+   原作外面那层 72px 卡片框、conic 彩虹环、左上柔光都没有跟过来。
+
+   两个关键约定：
+   1. 形变与轻晃只作用在 .page-loader__jelly-surface 上。眼睛必须是「没有任何祖先
+      transform」的静止元素，否则退场飞行会被父级动画带偏。
+   2. 眼睛用与灵动岛小形象同一套坐标系（viewBox -60 -24 120 48，眼 14×20、rx 5.5、
+      cx ±16），盒子保持 120:48 = 2.5:1，飞行时等比缩放到灵动岛 pet 的矩形即重合；
+      眼睛颜色取灵动岛的 --di-text 同色，交接那一帧不会闪。
+
+   尺寸全部走 em：改 --jelly-size 一个值，气泡、眼睛、阴影、位移等比跟着变。 */
+.page-loader__jelly {
+	--jelly-size: 108px;
+	/* 眼睛盒宽；高与位移都由它按 2.5:1 推出来，比例写死才不会落位偏移。
+	   168px ≈ 气泡的 1.56 倍：眼睛在 120 单位里只占 46，缩进来正好是气泡宽度的六成 */
+	--jelly-eyes: 1.5556em;
+	/* 亮色：白气泡，靠深投影和内暗边立起来 */
+	--jelly-fill: #fff;
+	--jelly-edge: rgb(16 19 26 / 6%);
+	--jelly-inset-hi: rgb(255 255 255 / 100%);
+	--jelly-inset-lo: rgb(16 19 26 / 9%);
+	--jelly-lift: 0 14px 32px rgb(16 19 26 / 16%), 0 2px 8px rgb(16 19 26 / 6%);
+	/* 与灵动岛小形象的 --di-text 同色 */
+	--jelly-eye: #10131a;
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 1em;
+	height: 1em;
+	margin: -0.5em 0 0 -0.5em;
+	font-size: var(--jelly-size);
+}
+
+/* 暗色：黑气泡，靠一圈极细的亮边 + 顶部内高光 + 外发光把它从 #101010 上分出来 */
+:root.dark .page-loader__jelly {
+	--jelly-fill: #000;
+	--jelly-edge: rgb(255 255 255 / 10%);
+	--jelly-inset-hi: rgb(255 255 255 / 16%);
+	--jelly-inset-lo: rgb(0 0 0 / 70%);
+	--jelly-lift: 0 16px 36px rgb(0 0 0 / 75%), 0 0 30px rgb(255 255 255 / 5%);
+	--jelly-eye: #fff;
+}
+
+/* 气泡本体：纯色填充 + 描边 + 内外阴影 + 形变 / 轻晃。退场时整块化掉，只留眼睛 */
+.page-loader__jelly-surface {
+	position: absolute;
+	inset: 0;
+	background: var(--jelly-fill);
+	border: 1px solid var(--jelly-edge);
+	border-radius: 46% 54% 51% 49% / 50% 43% 57% 50%;
+	/* 内阴影用 em 而不是 px：气泡放大后高光与暗边才不会缩成一条线 */
+	box-shadow:
+		inset -0.06em -0.09em 0.15em var(--jelly-inset-lo),
+		inset 0.07em 0.07em 0.15em var(--jelly-inset-hi),
+		var(--jelly-lift);
+	animation:
+		page-loader-jelly-morph 1.7s ease-in-out infinite,
+		page-loader-jelly-idle 2.2s ease-in-out infinite;
+}
+
+/* 眼睛：坐标与灵动岛小形象完全一致，飞行时等比缩放就能对上它的眼位 */
+.page-loader__jelly-eyes {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: var(--jelly-eyes);
+	height: calc(var(--jelly-eyes) / 2.5);
+	margin-left: calc(var(--jelly-eyes) / -2);
+	margin-top: calc(var(--jelly-eyes) / -5);
+	/* 飞行 transform 落在这个 div 上：HTML 元素的 transform-origin 恒为中心，
+	   SVG 根元素却要受 transform-box / viewBox 的负 min-x 影响，容易缩到角上去 */
+	transform-origin: 50% 50%;
+	will-change: transform;
+}
+
+.page-loader__jelly-eye-svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.page-loader__jelly-eye {
+	fill: var(--jelly-eye);
+}
+
+@keyframes page-loader-jelly-idle {
+	0% {
+		transform: translateY(0) rotate(0deg) scale(1, 1);
+	}
+
+	25% {
+		transform: translateY(-0.026em) rotate(-1.5deg) scale(1.03, 0.97);
+	}
+
+	50% {
+		transform: translateY(0.026em) rotate(1.5deg) scale(0.97, 1.03);
+	}
+
+	75% {
+		transform: translateY(-0.026em) rotate(-1deg) scale(1.02, 0.98);
+	}
+
+	100% {
+		transform: translateY(0) rotate(0deg) scale(1, 1);
+	}
+}
+
+@keyframes page-loader-jelly-morph {
+	0%,
+	100% {
+		border-radius: 46% 54% 51% 49% / 50% 43% 57% 50%;
+	}
+
+	25% {
+		border-radius: 52% 48% 46% 54% / 43% 55% 45% 57%;
+	}
+
+	50% {
+		border-radius: 48% 52% 55% 45% / 55% 45% 55% 45%;
+	}
+
+	75% {
+		border-radius: 43% 57% 48% 52% / 48% 57% 43% 52%;
+	}
+}
+
+/* 环下方百分比：左边缘压到舞台中线再回退自身一半 —— 中心恒等于环心，
+   不依赖 flex / text-align 之类的对齐行为。等宽数字避免 8→9 时左右抖 */
+.page-loader__percent {
+	position: absolute;
+	top: calc(100% + 22px);
+	left: 50%;
+	transform: translateX(-50%);
+	white-space: nowrap;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.02em;
+	font-variant-numeric: tabular-nums;
+	color: var(--deep-text);
+	opacity: 0.55;
+	will-change: opacity, filter;
+}
+
+/* 加载页盖着 / 眼睛飞行途中先藏起岛上的小形象，落位那一刻再显形，
+   否则终点会提前站着一个「已经就位」的小脸。
+   多一层 .di-compact__face--page 是为了压过侧边球形态的 .di-pet 显隐规则 */
+html.is-page-loading .dynamic-island .di-compact__face--page .di-pet {
+	opacity: 0;
+}
+
+/* 交接：岛上的小形象从加载页手里淡入，而不是硬切出现。
+   硬切会看成「跳一下」—— 我们那对眼睛在 780ms 才化完，岛上这对必须接着淡上来；
+   另外岛上的眼是逐帧眨眼 / 追指针的活表情，淡入也能把这几个像素的差异揉掉 */
+html:not(.is-page-loading) .dynamic-island .di-compact__face--page .di-pet {
+	transition: opacity 140ms ease-out;
 }
 
 .page-loader__sr-only {
@@ -49,32 +247,16 @@
 	border: 0;
 }
 
-.page-loader__animation {
-	position: relative;
-	z-index: 1;
-	width: var(--page-loader-size);
-	height: auto;
-	aspect-ratio: 480 / 270;
-	filter: none;
-}
-
-.page-loader__image {
-	display: block;
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.page-loader,
-	.page-loader * {
-		animation: none !important;
-		transition: none !important;
+	.page-loader__jelly-surface {
+		animation: none;
 	}
 }
 
-/* Mobile: hide page loader completely */
-@media (max-width: 768px) {
+/* 窄屏不显示：移动端 / 平板没有灵动岛，全屏加载只会拖慢首屏。
+   断点必须与 page-loader-controller.js 的 LOADER_MIN_WIDTH 保持一致，
+   否则 JS 认为「还在加载」、CSS 已经藏起来，等 hidden 事件的调用方会一直等。 */
+@media (max-width: 1023px) {
 	.page-loader {
 		display: none !important;
 	}

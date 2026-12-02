@@ -437,7 +437,6 @@ export const en: Translation = {
 
 	// ===== 弹窗 / 杂项 =====
 	[Key.pageLoading]: "Page loading",
-	[Key.pageLoadingAnimation]: "Loading animation",
 	[Key.categoryFolderMeta]: "{posts} posts · {tags} tags",
 	[Key.iconNotFound]: "Icon not found: {icon}",
 	[Key.aboutSitePrefix]: "About ",

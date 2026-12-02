@@ -5,7 +5,7 @@ import { i18n } from "@/i18n/translation";
 
 const pathname = Astro.url.pathname;
 const isHome = pathname === "/" || pathname === "";
-const { enabled, image, width, height } = siteConfig.pageLoader;
+const { enabled } = siteConfig.pageLoader;
 ---
 {enabled && (
 	<div
@@ -16,20 +16,49 @@ const { enabled, image, width, height } = siteConfig.pageLoader;
 		aria-label={i18n(I18nKey.pageLoading)}
 		hidden={!isHome}
 	>
-		<div
-			aria-label={i18n(I18nKey.pageLoadingAnimation)}
-			role="img"
-			class="page-loader__animation"
-		>
-			<img
-				src={image}
-				alt=""
-				class="page-loader__image"
-				width={width}
-				height={height}
-				decoding="async"
-			/>
+		<!-- 背景单独一层：淡出的是它，气泡才能继续在页面之上飞行 -->
+		<div class="page-loader__backdrop" data-page-loader-backdrop aria-hidden="true"></div>
+
+		<div class="page-loader__stage" aria-hidden="true">
+			<!-- 进度环：pathLength=100 让 dashoffset 直接等于未完成百分比；12 点起笔顺时针。
+			     只画进度弧，不铺整圈底环——留白让气泡自己立住 -->
+			<svg class="page-loader__ring" data-page-loader-ring viewBox="0 0 240 240" fill="none">
+				<circle
+					class="page-loader__ring-arc"
+					cx="120"
+					cy="120"
+					r="108"
+					pathLength="100"
+				></circle>
+			</svg>
+
+			<!--
+				液态气泡 + 眼睛（替代原先的 SVG 表情）。
+				From Uiverse.io by sanjanaare_1029 - https://uiverse.io/sanjanaare_1029/horrible-fly-78
+				MIT License, Copyright (c) sanjanaare_1029 (Sanjana Arefin Nisa)
+				改编说明见 src/styles/components/page-loader.css 的「液态气泡」段。
+
+				气泡和眼睛是兄弟节点：退场时气泡单独化掉，眼睛留在原地等飞行动画，
+				所以两者不能是父子（父级淡出会连眼睛一起带走）。
+			-->
+			<div class="page-loader__jelly">
+				<div class="page-loader__jelly-surface" data-page-loader-surface></div>
+				<!-- 眼睛的坐标与灵动岛小形象同源：viewBox -60 -24 120 48、14×20、rx 5.5、cx ±16。
+				     rx 必须是 5.5 —— 灵动岛的 setEye 只改 x/y/宽/高，圆角一直是标记里的 5.5。
+				     外面套一层 div 接飞行动画：HTML 元素的 transform-origin 恒为中心，
+				     不像 SVG 根元素那样受 transform-box / viewBox 影响，落位才不会偏 -->
+				<div class="page-loader__jelly-eyes" data-page-loader-pet>
+					<svg class="page-loader__jelly-eye-svg" viewBox="-60 -24 120 48" aria-hidden="true">
+						<rect class="page-loader__jelly-eye" x="-23" y="-10" width="14" height="20" rx="5.5"></rect>
+						<rect class="page-loader__jelly-eye" x="9" y="-10" width="14" height="20" rx="5.5"></rect>
+					</svg>
+				</div>
+			</div>
+
+			<!-- 环正下方：进度百分比，由控制器逐帧写入 -->
+			<span class="page-loader__percent" data-page-loader-percent>0%</span>
 		</div>
+
 		<span class="page-loader__sr-only">{i18n(I18nKey.pageLoading)}</span>
 	</div>
 )}

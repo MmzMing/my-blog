@@ -430,7 +430,6 @@ export const zh_CN: Translation = {
 
 	// ===== 弹窗 / 杂项 =====
 	[Key.pageLoading]: "页面加载中",
-	[Key.pageLoadingAnimation]: "加载动画播放中",
 	[Key.categoryFolderMeta]: "{posts} 篇文章 · {tags} 个标签",
 	[Key.iconNotFound]: "图标未找到：{icon}",
 	[Key.aboutSitePrefix]: "关于",

@@ -424,7 +424,6 @@ enum I18nKey {
 
 	// ===== 弹窗 / 杂项 =====
 	pageLoading = "pageLoading",
-	pageLoadingAnimation = "pageLoadingAnimation",
 	categoryFolderMeta = "categoryFolderMeta",
 	iconNotFound = "iconNotFound",
 	aboutSitePrefix = "aboutSitePrefix",

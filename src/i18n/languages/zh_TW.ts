@@ -432,7 +432,6 @@ export const zh_TW: Translation = {
 
 	// ===== 弹窗 / 杂项 =====
 	[Key.pageLoading]: "頁面載入中",
-	[Key.pageLoadingAnimation]: "載入動畫播放中",
 	[Key.categoryFolderMeta]: "{posts} 篇文章 · {tags} 個標籤",
 	[Key.iconNotFound]: "圖示未找到：{icon}",
 	[Key.aboutSitePrefix]: "關於",

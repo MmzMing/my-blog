@@ -437,7 +437,6 @@ export const ja: Translation = {
 
 	// ===== 弹窗 / 杂项 =====
 	[Key.pageLoading]: "ページ読み込み中",
-	[Key.pageLoadingAnimation]: "読み込みアニメーション",
 	[Key.categoryFolderMeta]: "{posts} 記事 · {tags} タグ",
 	[Key.iconNotFound]: "アイコンが見つかりません：{icon}",
 	[Key.aboutSitePrefix]: "このサイトについて：",
