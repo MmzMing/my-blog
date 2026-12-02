@@ -11,12 +11,12 @@ src/config/
 ├── homeConfig.ts              # 首页与用户资料配置（含首页图片、技能图标、作品百叶窗）
 ├── musicConfig.ts             # 音乐播放器配置
 ├── commentConfig.ts           # 评论系统配置
+├── guestbookConfig.ts         # 留言板配置
 ├── announcementConfig.ts      # 公告配置
 ├── licenseConfig.ts           # 许可证配置
 ├── footerConfig.ts            # 页脚配置
 ├── expressiveCodeConfig.ts    # 代码高亮配置
 ├── fontConfig.ts              # 字体配置
-├── sidebarConfig.ts           # 侧边栏配置
 ├── navBarConfig.ts            # 导航栏配置
 ├── pioConfig.ts               # 看板娘模型配置（Spine / Live2D）
 ├── friendsConfig.ts           # 友链配置
@@ -26,6 +26,7 @@ src/config/
 ├── llmsConfig.ts              # llms.txt 机器入口与 GEO 文案配置
 ├── collectionsApiConfig.ts    # 收藏 API 配置
 ├── plantumlConfig.ts          # PlantUML 图表配置
+├── mermaidConfig.ts           # Mermaid 图表配置
 └── README.md                  # 本文件
 ```
 
@@ -48,12 +49,12 @@ import { homeConfig } from '../config/homeConfig';
 - `homeConfig.ts` - 首页与用户资料配置（姓名、社交链接、首页图片、技能图标、作品百叶窗等）
 - `musicConfig.ts` - 音乐播放器配置（导出 `musicPlayerConfig`）
 - `commentConfig.ts` - 评论系统配置（Waline / Twikoo / Giscus / Artalk / Disqus）
+- `guestbookConfig.ts` - 留言板配置（表情包、公告等）
 - `announcementConfig.ts` - 公告配置（标题、内容、链接等）
 - `licenseConfig.ts` - 许可证配置（CC 协议等）
 - `footerConfig.ts` - 页脚配置
 - `expressiveCodeConfig.ts` - 代码高亮配置（主题等）
 - `fontConfig.ts` - 字体配置（字体族、大小等）
-- `sidebarConfig.ts` - 侧边栏配置（导出 `sidebarLayoutConfig`）
 - `navBarConfig.ts` - 导航栏配置（导出 `navBarConfig`）
 - `pioConfig.ts` - 看板娘模型配置（导出 `spineModelConfig`、`live2dModelConfig`）
 - `friendsConfig.ts` - 友链配置（导出 `friendsPageConfig`、`friendsConfig`、`getEnabledFriends`）
@@ -63,6 +64,4 @@ import { homeConfig } from '../config/homeConfig';
 - `llmsConfig.ts` - llms.txt 机器入口、主题说明与 GEO 文案配置
 - `collectionsApiConfig.ts` - 收藏 API 配置
 - `plantumlConfig.ts` - PlantUML 图表配置
-
-
-```
+- `mermaidConfig.ts` - Mermaid 图表配置

@@ -1,5 +1,7 @@
 ---
 import Icon from "@/components/common/Icon.astro";
+// 只有内页用页标题，样式跟着组件走，避免首页也下载这 5KB
+import "@/styles/components/page-title.css";
 
 interface Props {
 	title: string;

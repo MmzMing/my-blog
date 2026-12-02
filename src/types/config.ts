@@ -469,25 +469,7 @@ export type LIGHT_DARK_MODE =
 	| typeof DARK_MODE
 	| typeof SYSTEM_MODE;
 
-export type BlogPostData = {
-	body: string;
-	title: string;
-	published: Date;
-	description: string;
-	tags: string[];
-	draft?: boolean;
-	image?: string;
-	category?: string;
-	pinned?: boolean;
-	prevTitle?: string;
-	prevSlug?: string;
-	nextTitle?: string;
-	nextSlug?: string;
-};
-
 export type ExpressiveCodeConfig = {
-	/** @deprecated 使用 darkTheme 和 lightTheme 代替 */
-	theme?: string;
 	/** 暗色主题名称（用于暗色模式） */
 	darkTheme: string;
 	/** 亮色主题名称（用于亮色模式） */
@@ -536,11 +518,8 @@ export type AnnouncementItem = {
 };
 
 export type AnnouncementConfig = {
-	// enable属性已移除，现在通过sidebarLayoutConfig统一控制
 	title?: string; // 公告栏标题
 	items: AnnouncementItem[]; // 公告列表
-	icon?: string; // 公告栏图标
-	closable?: boolean; // 是否可关闭
 };
 
 export type GuestbookAnnouncementItem = {
@@ -617,33 +596,6 @@ export type CoverImageConfig = {
 		fallback?: string; // API失败时的回退图片路径（相对于src目录或以/开头的public目录路径）
 		showLoading?: boolean; // 是否显示加载动画
 	};
-};
-
-export type SakuraConfig = {
-	enable: boolean; // 是否启用樱花特效
-	sakuraNum: number; // 樱花数量，默认21
-	limitTimes: number; // 樱花越界限制次数，-1为无限循环
-	size: {
-		min: number; // 樱花最小尺寸倍数
-		max: number; // 樱花最大尺寸倍数
-	};
-	opacity: {
-		min: number; // 樱花最小不透明度
-		max: number; // 樱花最大不透明度
-	};
-	speed: {
-		horizontal: {
-			min: number; // 水平移动速度最小值
-			max: number; // 水平移动速度最大值
-		};
-		vertical: {
-			min: number; // 垂直移动速度最小值
-			max: number; // 垂直移动速度最大值
-		};
-		rotation: number; // 旋转速度
-		fadeSpeed: number; // 消失速度，不应大于最小不透明度
-	};
-	zIndex: number; // 层级，确保樱花在合适的层级显示
 };
 
 // Spine 看板娘配置
@@ -848,9 +800,6 @@ export type SponsorConfig = {
 	sponsors?: SponsorItem[]; // 赞助者列表（可选）
 	showSponsorsList?: boolean; // 是否显示赞助者列表，默认 true
 };
-
-// 响应式图像布局类型
-export type ResponsiveImageLayout = "constrained" | "full-width" | "none";
 
 // 图像格式类型
 export type ImageFormat = "avif" | "webp" | "png" | "jpg" | "jpeg" | "gif";

@@ -359,8 +359,13 @@ export default defineConfig({
 							if (id.includes("pixi") || id.includes("live2d")) return "vendor-live2d";
 							if (id.includes("gsap")) return "vendor-gsap";
 						}
-						if (id.includes("Guestbook")) return "vendor-guestbook";
-						if (id.includes("CalendarGrid")) return "vendor-calendar";
+						// swup-lifecycle 没有任何运行时依赖，却被 40+ 个页面孤岛脚本引用。
+						// 显式切成小块，避免它被别的分组顺手卷走。
+						if (id.includes("/src/utils/swup-lifecycle")) return "shared-lifecycle";
+						// 不要再给 Guestbook 单独分组：分组会把它的依赖（navigation-utils、
+						// url-utils、i18n、Svelte 运行时）一起卷进来，而首页脚本也引这些模块，
+						// 结果每个页面都要先下载整份留言页代码（约 350KB）。
+						// 留言页的代码交给 Rollup 自然切分即可。
 					},
 				},
 				onwarn(warning, warn) {

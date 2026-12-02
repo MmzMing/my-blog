@@ -206,7 +206,7 @@ const statsShareId = umamiConfig?.shareId ?? "";
 					</div>
 					{latestItems.length > 1 && (
 						<div class="home-mobile-latest__dots" data-latest-dots>
-							{latestItems.map((item, index) => (
+							{latestItems.map((_, index) => (
 								<span
 									class:list={[
 										"home-mobile-latest__dot",

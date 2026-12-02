@@ -184,7 +184,11 @@ const managerConfigStr = JSON.stringify({
                 if (new URL(src, location.href).origin !== location.origin) return;
             } catch (e) { return; }
         }
-        var AudioCtor = window.AudioContext || window.webkitAudioContext;
+        // webkitAudioContext 是 Safari 旧版前缀，lib.dom 没有声明，这里给 window 补一次局部类型
+        var legacyWindow = /** @type {Window & { webkitAudioContext?: typeof AudioContext }} */ (
+            window
+        );
+        var AudioCtor = window.AudioContext || legacyWindow.webkitAudioContext;
         if (!AudioCtor) return;
         try {
             audioCtx = new AC();

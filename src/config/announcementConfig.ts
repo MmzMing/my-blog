@@ -40,7 +40,4 @@ export const announcementConfig: AnnouncementConfig = {
 			sort: 1,
 		},
 	],
-
-	// 是否允许用户关闭公告
-	closable: true,
 };
