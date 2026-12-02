@@ -246,7 +246,7 @@ if (isLocalSrcLogo) {
 
 	<!-- 公告弹窗：工具面板公告入口点击后居中展示公告列表。
 	     外壳直接复用 .privacy-* 那套弹窗系统（privacy-modal.css）——
-	     隐私政策与用户协议两个弹窗本来就用它，公告再抄一份数值只会越走越偏。
+	     站点协议弹窗本来就用它，公告再抄一份数值只会越走越偏。
 	     原生 <dialog> + showModal 白拿焦点陷阱、Esc 与背景 inert -->
 	{announcementConfig.items.length > 0 && (
 		<dialog
@@ -1111,7 +1111,7 @@ if (
 	toolsSearchModifier.textContent = "⌘";
 }
 
-// ===== 公告弹窗：原生 <dialog>，与隐私政策弹窗同一套开关写法 =====
+// ===== 公告弹窗：原生 <dialog>，与站点协议弹窗同一套开关写法 =====
 const announcementModal = document.getElementById(
 	"nav-announcement-modal",
 ) as HTMLDialogElement | null;

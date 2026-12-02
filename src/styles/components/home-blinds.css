@@ -40,16 +40,6 @@
 	overflow: hidden;
 }
 
-.home-blinds-scenes__viewport::before {
-	position: absolute;
-	inset: auto 0 0;
-	height: 15%;
-	content: "";
-	pointer-events: none;
-	background: linear-gradient(transparent, var(--site-footer-surface));
-	opacity: var(--home-blinds-footer-reveal, 0);
-}
-
 .home-blinds__fixed-stage {
 	position: fixed;
 	inset: 0;

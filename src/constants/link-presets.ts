@@ -11,7 +11,7 @@ export const LinkPresets: { [key in LinkPreset]: NavBarLink } = {
 	[LinkPreset.About]: {
 		name: i18n(I18nKey.about),
 		url: "/about/",
-		icon: "material-symbols:person",
+		icon: "mdi:information-outline",
 	},
 	[LinkPreset.Archive]: {
 		name: i18n(I18nKey.archive),
@@ -71,7 +71,7 @@ export const LinkPresets: { [key in LinkPreset]: NavBarLink } = {
 	[LinkPreset.ContactMe]: {
 		name: i18n(I18nKey.contactMe),
 		url: "/contact/",
-		icon: "material-symbols:mail",
+		icon: "mingcute:group-line",
 	},
 	[LinkPreset.QQGroup]: {
 		name: i18n(I18nKey.qqGroup),
@@ -87,12 +87,12 @@ export const LinkPresets: { [key in LinkPreset]: NavBarLink } = {
 	[LinkPreset.NavMy]: {
 		name: i18n(I18nKey.navMy),
 		url: "/my/",
-		icon: "material-symbols:person",
+		icon: "mingcute:more-1-line",
 	},
 	[LinkPreset.NavLinks]: {
 		name: i18n(I18nKey.navLinks),
 		// 父项有子菜单时渲染为按钮，不使用该 url；此处保持与主要子项一致
 		url: "/collections/",
-		icon: "material-symbols:explore",
+		icon: "mingcute:compass-line",
 	},
 };

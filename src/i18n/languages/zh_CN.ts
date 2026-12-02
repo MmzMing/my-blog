@@ -198,9 +198,7 @@ export const zh_CN: Translation = {
 	[Key.siteStatsVisitors]: "访客",
 	[Key.siteStatsSource]: "来源",
 	[Key.footerRunningDays]: "已运行 {days} 天",
-	[Key.footerRunningTime]:
-		"本站已苟活 {days} 天 {hours} 时 {minutes} 分 {seconds} 秒",
-	[Key.footerLastUpdate]: "最后更新于 {days} 天前",
+	[Key.footerRunningTime]: "本站已苟活 {days} 天",
 	[Key.today]: "今天",
 
 	[Key.shareArticle]: "分享",
@@ -376,8 +374,7 @@ export const zh_CN: Translation = {
 	[Key.subscribeContactSubtitle]: "展开查看全部联系入口",
 
 	// ===== 页脚 =====
-	[Key.privacyPolicy]: "隐私政策",
-	[Key.userAgreement]: "用户协议",
+	[Key.siteAgreement]: "站点协议",
 	[Key.policeBeianAlt]: "公安网备",
 
 	// ===== 文章列表页 =====

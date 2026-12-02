@@ -33,8 +33,6 @@ declare global {
 		floatingTOCListenersInitialized?: boolean;
 		/** 由 PrivacyModal 挂上，供 Footer 的 inline onclick 调用 */
 		openPrivacyModal?: () => void;
-		/** 由 UserAgreementModal 挂上，供 Footer 的 inline onclick 调用 */
-		openUserAgreementModal?: () => void;
 		__articleTocPanelRuntime?: ArticleTocPanelRuntime;
 		__searchLoadersReady?: boolean;
 		__searchModalMounted?: boolean;

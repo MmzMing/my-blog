@@ -182,7 +182,6 @@ enum I18nKey {
 	siteStatsSource = "siteStatsSource",
 	footerRunningDays = "footerRunningDays",
 	footerRunningTime = "footerRunningTime",
-	footerLastUpdate = "footerLastUpdate",
 	today = "today",
 
 	shareArticle = "shareArticle",
@@ -371,8 +370,7 @@ enum I18nKey {
 	subscribeContactSubtitle = "subscribeContactSubtitle",
 
 	// ===== 页脚 =====
-	privacyPolicy = "privacyPolicy",
-	userAgreement = "userAgreement",
+	siteAgreement = "siteAgreement",
 	policeBeianAlt = "policeBeianAlt",
 
 	// ===== 文章列表页 =====

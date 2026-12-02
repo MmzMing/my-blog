@@ -16,12 +16,12 @@ export const footerConfig: FooterConfig = {
 		{
 			label: "B站",
 			href: "https://space.bilibili.com/15446538",
-			icon: "fa7-brands:bilibili",
+			icon: "mingcute:bilibili-line",
 		},
 		{
 			label: "邮箱",
 			href: "mailto:784774835@qq.com",
-			icon: "material-symbols:mail",
+			icon: "mingcute:mail-line",
 		},
 	],
 

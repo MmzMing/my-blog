@@ -202,9 +202,7 @@ export const ja: Translation = {
 	[Key.siteStatsVisitors]: "訪問者",
 	[Key.siteStatsSource]: "ソース",
 	[Key.footerRunningDays]: "運用 {days} 日",
-	[Key.footerRunningTime]:
-		"運用 {days} 日 {hours} 時間 {minutes} 分 {seconds} 秒",
-	[Key.footerLastUpdate]: "最終更新は {days} 日前",
+	[Key.footerRunningTime]: "運用 {days} 日",
 	[Key.today]: "今日",
 
 	[Key.shareArticle]: "共有",
@@ -382,8 +380,7 @@ export const ja: Translation = {
 	[Key.subscribeContactSubtitle]: "展開してすべての連絡先を表示",
 
 	// ===== 页脚 =====
-	[Key.privacyPolicy]: "プライバシーポリシー",
-	[Key.userAgreement]: "利用規約",
+	[Key.siteAgreement]: "サイト規約",
 	[Key.policeBeianAlt]: "公安備案",
 
 	// ===== 文章列表页 =====

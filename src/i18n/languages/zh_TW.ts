@@ -200,9 +200,7 @@ export const zh_TW: Translation = {
 	[Key.siteStatsVisitors]: "訪客",
 	[Key.siteStatsSource]: "來源",
 	[Key.footerRunningDays]: "已運行 {days} 天",
-	[Key.footerRunningTime]:
-		"本站已運行 {days} 天 {hours} 小時 {minutes} 分 {seconds} 秒",
-	[Key.footerLastUpdate]: "最後更新於 {days} 天前",
+	[Key.footerRunningTime]: "本站已運行 {days} 天",
 	[Key.today]: "今天",
 
 	[Key.shareArticle]: "分享",
@@ -378,8 +376,7 @@ export const zh_TW: Translation = {
 	[Key.subscribeContactSubtitle]: "展開檢視全部聯絡入口",
 
 	// ===== 页脚 =====
-	[Key.privacyPolicy]: "隱私政策",
-	[Key.userAgreement]: "使用者協議",
+	[Key.siteAgreement]: "站點協議",
 	[Key.policeBeianAlt]: "公安網備",
 
 	// ===== 文章列表页 =====

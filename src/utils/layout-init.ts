@@ -74,7 +74,7 @@ export function initLayout(): void {
 		initPageLoader();
 	});
 
-	// 共用 .privacy-* 外壳的弹窗从触发按钮放大滑入（公告 / 隐私政策 / 用户协议 / 留言板），
+	// 共用 .privacy-* 外壳的弹窗从触发按钮放大滑入（公告 / 站点协议 / 留言板），
 	// document 捕获监听 + showModal 包装都是全站一次性安装
 	definePersistentIsland(
 		"layout:dialog-presence",

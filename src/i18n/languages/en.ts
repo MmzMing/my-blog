@@ -202,8 +202,7 @@ export const en: Translation = {
 	[Key.siteStatsVisitors]: "Visitors",
 	[Key.siteStatsSource]: "Source",
 	[Key.footerRunningDays]: "Running for {days} days",
-	[Key.footerRunningTime]: "Running for {days}d {hours}h {minutes}m {seconds}s",
-	[Key.footerLastUpdate]: "Last updated {days} days ago",
+	[Key.footerRunningTime]: "Running for {days} days",
 	[Key.today]: "Today",
 
 	[Key.shareArticle]: "Share",
@@ -380,8 +379,7 @@ export const en: Translation = {
 	[Key.subscribeContactSubtitle]: "Expand to reveal every contact channel",
 
 	// ===== 页脚 =====
-	[Key.privacyPolicy]: "Privacy Policy",
-	[Key.userAgreement]: "User Agreement",
+	[Key.siteAgreement]: "Site Agreement",
 	[Key.policeBeianAlt]: "Police registration",
 
 	// ===== 文章列表页 =====

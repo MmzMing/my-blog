@@ -1,63 +1,69 @@
-:root {
-	--site-footer-surface: color-mix(in oklch, var(--page-bg) 96%, var(--deep-text));
-}
-
-:root.dark {
-	--site-footer-surface: #161616;
-}
-
+/* 页脚与正文共用页面底色，用一条嵌了运行时长的细线分隔 */
 .site-footer {
 	margin-top: 4rem;
-	background: var(--site-footer-surface);
 	color: var(--deep-text);
 }
 
 .site-footer__inner {
 	box-sizing: border-box;
 	width: 100%;
-	max-width: 64rem;
-	min-height: 20rem;
+	/* 内容栏 55rem：比主栅格的 64rem 收窄，与正文/评论区同宽；
+	   外层留 1.5rem 内边距，故容器取 58rem */
+	max-width: 58rem;
 	margin-inline: auto;
-	padding: 3.5rem 1.5rem 2.5rem;
+	padding: 1.5rem 1.5rem 2rem;
 }
 
-.site-footer__primary,
-.site-footer__lower {
-	display: grid;
-	grid-template-columns: minmax(0, 1.3fr) minmax(16rem, 0.7fr);
-	gap: 2rem 4rem;
+/* 顶部标签分隔线：细线嵌运行时长，线在文字处断开（同文章页底部分隔线）
+   标签垫一层页面底色，页脚与正文同色，取页面色即可遮断身后那条线 */
+.site-footer__divider {
+	position: relative;
+	display: flex;
+	justify-content: center;
+	margin-bottom: 2rem;
+}
+
+.site-footer__divider::before {
+	position: absolute;
+	top: 50%;
+	right: 0;
+	left: 0;
+	border-top: 1px solid var(--line-divider);
+	content: "";
+}
+
+.site-footer__divider-label {
+	position: relative;
+	padding-inline: 1rem;
+	background: var(--page-bg);
+	color: var(--content-meta);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+	letter-spacing: 0.08em;
+	white-space: nowrap;
 }
 
 .site-footer__primary {
+	display: grid;
+	grid-template-columns: minmax(0, 1.3fr) minmax(16rem, 0.7fr);
+	gap: 2rem 4rem;
 	align-items: center;
-	min-height: 9rem;
 }
 
 .site-footer__brand {
 	min-width: 0;
 }
 
-.site-footer__brand-copy {
-	min-width: 0;
-}
-
 .site-footer__signature-art {
 	display: block;
-	width: min(100%, 21rem);
+	width: min(100%, 26rem);
 	height: auto;
 	color: var(--deep-text);
 }
 
 .site-footer__signature-dot {
 	opacity: 1;
-}
-
-.site-footer__tagline {
-	max-width: 34rem;
-	margin: 0.5rem 0 0;
-	color: var(--content-meta);
-	font-size: 0.9375rem;
-	line-height: 1.65;
 }
 
 .site-footer__contact {
@@ -68,7 +74,7 @@
 }
 
 .site-footer__eyebrow {
-	margin: 0 0 0.75rem;
+	margin: 0 0 0.25rem;
 	color: var(--content-meta);
 	font-size: 0.9375rem;
 	font-weight: 700;
@@ -85,23 +91,24 @@
 	list-style: none;
 }
 
+/* 联系方式只留图标，不描边；悬停时给一层淡底作反馈 */
 .site-footer__social-link {
 	position: relative;
 	display: grid;
 	width: 2.75rem;
 	height: 2.75rem;
 	place-items: center;
-	border: 1px solid var(--line-divider);
+	border: 0;
 	border-radius: var(--radius-large);
 	background: transparent;
 	color: var(--deep-text);
 	text-decoration: none;
-	transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+	transition: background-color 180ms ease, color 180ms ease;
 }
 
 .site-footer__social-link svg {
-	width: 1.25rem;
-	height: 1.25rem;
+	width: 1.5rem;
+	height: 1.5rem;
 }
 
 .site-footer__social-link::after {
@@ -125,7 +132,6 @@
 
 .site-footer__social-link:hover,
 .site-footer__social-link:focus-visible {
-	border-color: var(--deep-text);
 	background: var(--btn-regular-bg-hover);
 }
 
@@ -155,7 +161,7 @@
 
 .site-footer__utility-links {
 	justify-content: flex-end;
-	margin-top: 0.875rem;
+	margin-top: 0.25rem;
 	color: var(--content-meta);
 	font-size: 0.875rem;
 	line-height: 1.5;
@@ -190,18 +196,14 @@
 	color: var(--link-color);
 }
 
+/* 底栏：左侧版权与框架、右侧备案，窄屏自动换行成两行 */
 .site-footer__lower {
-	margin-top: 2rem;
-	padding-top: 2rem;
-	border-top: 1px solid var(--line-divider);
-}
-
-.site-footer__legal,
-.site-footer__status {
 	display: flex;
-	flex-direction: column;
-	gap: 0.75rem;
-	min-width: 0;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem 2rem;
+	margin-top: 1.25rem;
 }
 
 .site-footer__copyright-row {
@@ -209,10 +211,10 @@
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.5rem;
+	min-width: 0;
 }
 
 .site-footer__copyright,
-.site-footer__status-line,
 .site-footer__powered-by {
 	margin: 0;
 	font-size: 0.9375rem;
@@ -248,25 +250,6 @@
 	width: 1rem;
 	height: 1rem;
 	object-fit: contain;
-}
-
-.site-footer__status {
-	align-items: flex-end;
-	text-align: right;
-}
-
-.site-footer__status-line {
-	display: inline-flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 0.375rem;
-	color: var(--content-meta);
-}
-
-.site-footer__status-line svg {
-	width: 1rem;
-	height: 1rem;
-	flex: 0 0 auto;
 }
 
 .site-footer.is-signature-pending .site-footer__signature-mask {
@@ -306,18 +289,13 @@
 	.site-footer__inner {
 		min-height: 0;
 		/* 底部内边距是移动端固定 Dock 的唯一滚动让位（mobile-dock.css 不再另留），
-		   数值取 Dock 胶囊高度 + 底部偏移 + 一档呼吸；页脚背景因此能贴到屏幕底 */
+		   数值取 Dock 胶囊高度 + 底部偏移 + 一档呼吸；页面底色因此能贴到屏幕底 */
 		padding: 3rem 1rem calc(4.5rem + env(safe-area-inset-bottom));
 	}
 
-	.site-footer__primary,
-	.site-footer__lower {
+	.site-footer__primary {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 2rem;
-	}
-
-	.site-footer__primary {
-		min-height: 0;
 	}
 
 	.site-footer__signature-art {
@@ -340,16 +318,6 @@
 	}
 
 	.site-footer__lower {
-		margin-top: 1.5rem;
-		padding-top: 1.5rem;
-	}
-
-	.site-footer__status {
-		align-items: flex-start;
-		text-align: left;
-	}
-
-	.site-footer__status-line {
 		justify-content: flex-start;
 	}
 }

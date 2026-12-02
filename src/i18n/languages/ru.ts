@@ -203,9 +203,7 @@ export const ru: Translation = {
 	[Key.siteStatsVisitors]: "Посетители",
 	[Key.siteStatsSource]: "Источник",
 	[Key.footerRunningDays]: "Работает {days} дней",
-	[Key.footerRunningTime]:
-		"Работает {days} д. {hours} ч. {minutes} мин. {seconds} сек.",
-	[Key.footerLastUpdate]: "Последнее обновление {days} дней назад",
+	[Key.footerRunningTime]: "Работает {days} дн.",
 	[Key.today]: "Сегодня",
 
 	[Key.shareArticle]: "Поделиться",
@@ -382,8 +380,7 @@ export const ru: Translation = {
 	[Key.subscribeContactSubtitle]: "Разверните, чтобы увидеть все контакты",
 
 	// ===== 页脚 =====
-	[Key.privacyPolicy]: "Политика конфиденциальности",
-	[Key.userAgreement]: "Пользовательское соглашение",
+	[Key.siteAgreement]: "Соглашение сайта",
 	[Key.policeBeianAlt]: "Регистрация в полиции КНР",
 
 	// ===== 文章列表页 =====

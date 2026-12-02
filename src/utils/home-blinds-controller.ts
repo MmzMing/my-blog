@@ -624,10 +624,6 @@ function setupScenes(
 			}
 		}
 		lastGalleryPosition = galleryPosition;
-		viewport.style.setProperty(
-			"--home-blinds-footer-reveal",
-			String(smoothstep(progressBetween(outro, 0.12, 0.86))),
-		);
 	}
 
 	/* 滚动与动画进度之间是一段「追赶」：ease 不能是 none。
@@ -766,7 +762,6 @@ function setupScenes(
 		stage.style.opacity = "0";
 		stage.style.visibility = "hidden";
 		stage.style.removeProperty("clip-path");
-		viewport.style.removeProperty("--home-blinds-footer-reveal");
 		for (const { card, swing } of scenes) {
 			card.style.visibility = "hidden";
 			swing.style.removeProperty("transform");
