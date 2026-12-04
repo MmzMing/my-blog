@@ -3,8 +3,8 @@
  *
  * 面板替代旧的 logo 悬停下拉与悬浮坞日历。桌面端 hover/focus 展开（is-open
  * 类驱动，不再用纯 CSS :has 悬停——JS 需要在展开时机上同步懒加载数据），
- * 移动端点击 logo 或 MobileDock 站名按钮（NAVBAR_PROFILE_TOGGLE_EVENT）
- * 弹出底部半屏卡片（遮罩 + 下滑关闭 + 滚动锁定）。
+ * 移动端可由外部入口派发 NAVBAR_PROFILE_TOGGLE_EVENT 弹出底部半屏卡片
+ * （遮罩 + 下滑关闭 + 滚动锁定）；MobileDock 已改为整颗胶囊直接展开导航卡。
  *
  * 面板 DOM 挂在 body 末尾（Layout.astro）：移动端 #navbar / #top-row 整体
  * display:none（mobile-dock.css），留在其中会被连带隐藏。桌面端打开时实测
@@ -675,7 +675,7 @@ function bindEvents(): void {
 
 	mask?.addEventListener("click", closePanel);
 
-	// MobileDock 站名按钮等外部入口：仅移动端响应（dock 只在移动断点渲染）
+	// 外部入口事件：仅移动端响应（例如站内其他组件需要唤起资料卡）
 	window.addEventListener(NAVBAR_PROFILE_TOGGLE_EVENT, () => {
 		if (!isMobileViewport()) return;
 		togglePanel();

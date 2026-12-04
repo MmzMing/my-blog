@@ -655,6 +655,9 @@
 		opacity: 1;
 		visibility: hidden;
 		pointer-events: none;
+		/* 收起的资料卡停在视口下方，横幅模糊层还会向两侧出血；
+		   不裁剪就会把布局视口撑宽，固定定位的移动导航随之偏移 */
+		overflow: hidden;
 		transition: visibility 0s linear 0.3s;
 	}
 

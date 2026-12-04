@@ -80,9 +80,9 @@ html:has(.graph-page).is-rendering #swup-container.transition-swup-main {
 		/* 移动端 dock 条的几何：与 mobile-dock.css:13-20 同一套留白口径 */
 		--kg-mobile-edge: 0.75rem;
 		--kg-mobile-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
-		/* mobile-dock 的 pill 态高 3.25rem（border-box，padding 含在内），
-		   bubble 态是 3.65rem 的圆 —— 取较大者作为让位高度，两态都不压 */
-		--kg-mobile-dock-h: 3.65rem;
+		/* mobile-dock 胶囊高 3.5rem（border-box，padding 含在内），
+		   留出同等高度让图谱工具条不压住导航 */
+		--kg-mobile-dock-h: 3.5rem;
 		--kg-graph-bar-h: 3.25rem;
 		--kg-drawer-gap: 0.5rem;
 		--kg-dock-mobile-bottom: calc(

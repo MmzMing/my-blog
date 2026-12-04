@@ -1,8 +1,5 @@
 ---
-import { Picture } from "astro:assets";
-import * as path from "node:path";
 import Icon from "@components/common/Icon.astro";
-import type { ImageMetadata } from "astro";
 import {
 	announcementConfig,
 	navBarConfig,
@@ -14,8 +11,6 @@ import { LinkPresets } from "@/constants/link-presets";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import { LinkPreset, type NavBarLink } from "@/types/config";
-import { getTagList } from "@/utils/content-utils";
-import { getFallbackFormat, getImageFormats } from "@/utils/image-utils";
 import { url } from "@/utils/url-utils";
 
 const resolveLink = (link: NavBarLink | LinkPreset): NavBarLink =>
@@ -25,30 +20,10 @@ const navLinks = navBarConfig.links.map(resolveLink).map((link) => ({
 	...link,
 	children: link.children?.map(resolveLink),
 }));
-const tags = await getTagList();
 const announcements = announcementConfig.items
 	.slice()
 	.sort((a, b) => b.sort - a.sort);
 const siteTitle = siteConfig.navbar.title || siteConfig.title;
-const logoValue = siteConfig.navbar.logo?.value || "";
-const isLocalSrcLogo =
-	siteConfig.navbar.logo?.type === "image" &&
-	logoValue &&
-	!logoValue.startsWith("/") &&
-	!logoValue.startsWith("http");
-let logoImg: ImageMetadata | null = null;
-
-if (isLocalSrcLogo) {
-	const files = import.meta.glob<ImageMetadata>(
-		"../../**/*.{png,jpg,jpeg,webp,avif,gif,svg}",
-		{ import: "default" },
-	);
-	const normalizedPath = path
-		.normalize(path.join("../../", logoValue))
-		.replace(/\\/g, "/");
-	const file = files[normalizedPath];
-	if (file) logoImg = await file();
-}
 const showMusic = musicPlayerConfig.showInNavbar !== false;
 const showAnnouncement = announcements.length > 0;
 const showSpine = !!spineModelConfig?.enable;
@@ -61,75 +36,141 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 	class="mobile-dock"
 	id="mobile-dock"
 	data-shape="pill"
-	data-view="menu"
-	aria-label={i18n(I18nKey.tools)}
+	aria-label={siteTitle}
 >
 	<div class="mobile-dock__bar">
-		<div class="mobile-dock__context">
-			<a class="mobile-dock__site-mark" href={url("/")} aria-label={siteTitle}>
-				{siteConfig.navbar.logo?.type === "icon" ? (
-					<Icon name={siteConfig.navbar.logo.value || "material-symbols:home-pin-outline"} is:inline />
-				) : siteConfig.navbar.logo?.type === "image" && logoImg ? (
-				logoImg.format === "svg" ? (
-					<img src={logoImg.src} alt={siteConfig.navbar.logo.alt || siteTitle} />
-				) : (
-					<Picture
-						src={logoImg}
-						alt={siteConfig.navbar.logo.alt || siteTitle}
-						formats={getImageFormats()}
-						fallbackFormat={getFallbackFormat()}
-						widths={[28, 56]}
-						loading="eager"
-					/>
-				)
-			) : siteConfig.navbar.logo?.type === "image" ? (
-				<img src={url(siteConfig.navbar.logo.value)} alt={siteConfig.navbar.logo.alt || siteTitle} />
-			) : siteConfig.navbar.logo?.type === "url" ? (
-				<img src={siteConfig.navbar.logo.value} alt={siteConfig.navbar.logo.alt || siteTitle} />
-				) : (
-					<Icon name="material-symbols:home-pin-outline" is:inline />
-				)}
-			</a>
-			<button
-				class="mobile-dock__context-action"
-				id="mobile-dock-context-btn"
-				type="button"
-				aria-label={siteTitle}
+		<div class="mobile-dock__bar-pill" id="mobile-dock-bar-pill">
+			<a
+				class="mobile-dock__pill-action mobile-dock__pill-home"
+				href={url("/")}
+				aria-label={i18n(I18nKey.home)}
 			>
-				<span class="mobile-dock__back-mark" aria-hidden="true">
-					<Icon name="material-symbols:arrow-back-rounded" is:inline />
-				</span>
-				<span class="mobile-dock__context-viewport">
-					<span class="mobile-dock__site-title">{siteTitle}</span>
-					<span class="mobile-dock__lyric-viewport" id="mobile-dock-lyric-viewport">
-						<span class="mobile-dock__lyric-text" id="mobile-dock-lyric-text"></span>
-					</span>
-					<span class="mobile-dock__view-title" id="mobile-dock-view-title">{i18n(I18nKey.menu)}</span>
-				</span>
+				<Icon name="material-symbols:home" is:inline />
+				<span>{i18n(I18nKey.home)}</span>
+			</a>
+
+			<div class="mobile-dock__gear-wrap">
+				<div
+					class="mobile-dock__fan"
+					id="mobile-dock-fan"
+					inert
+				>
+					<button
+						class="mobile-dock__fan-item"
+						type="button"
+						data-fan-action="search"
+						aria-label={i18n(I18nKey.search)}
+					>
+						<Icon name="material-symbols:search-rounded" is:inline />
+					</button>
+					<button
+						class="mobile-dock__fan-item"
+						type="button"
+						data-fan-action="theme"
+						aria-label={i18n(I18nKey.theme)}
+					>
+						<Icon name="material-symbols:wb-sunny-outline-rounded" is:inline class="mobile-dock__theme-light" />
+						<Icon name="material-symbols:dark-mode-outline-rounded" is:inline class="mobile-dock__theme-dark is-hidden" />
+					</button>
+					{showMusic && (
+						<button
+							class="mobile-dock__fan-item"
+							type="button"
+							data-fan-view="music"
+							aria-label={i18n(I18nKey.music)}
+						>
+							<Icon name="material-symbols:music-note-rounded" is:inline />
+						</button>
+					)}
+					{showAnnouncement && (
+						<button
+							class:list={["mobile-dock__fan-item", !isHomePath && "is-hidden"]}
+							type="button"
+							data-fan-view="announcement"
+							aria-label={i18n(I18nKey.announcement)}
+						>
+							<Icon name="material-symbols:notifications-outline-rounded" is:inline />
+						</button>
+					)}
+					<button
+						class="mobile-dock__fan-item is-hidden"
+						type="button"
+						data-fan-view="toc"
+						aria-label={i18n(I18nKey.tableOfContents)}
+					>
+						<Icon name="material-symbols:format-list-bulleted" is:inline />
+					</button>
+					<button
+						class="mobile-dock__fan-item is-hidden"
+						type="button"
+						data-fan-action="comment"
+						aria-label={i18n(I18nKey.comments)}
+					>
+						<Icon name="mingcute:comment-line" is:inline />
+					</button>
+					<button
+						class="mobile-dock__fan-item is-hidden"
+						type="button"
+						data-fan-action="top"
+						aria-label={i18n(I18nKey.top)}
+					>
+						<Icon name="material-symbols:keyboard-arrow-up-rounded" is:inline />
+					</button>
+					{showSpine && (
+						<button
+							class="mobile-dock__fan-item"
+							type="button"
+							data-fan-action="spine"
+							aria-label={i18n(I18nKey.spineModel)}
+						>
+							<Icon name="material-symbols:image-outline" is:inline />
+						</button>
+					)}
+				</div>
+				<button
+					class="mobile-dock__gear"
+					id="mobile-dock-gear"
+					type="button"
+					aria-label={i18n(I18nKey.tools)}
+					aria-controls="mobile-dock-fan"
+					aria-expanded="false"
+				>
+					<Icon name="material-symbols:settings-rounded" is:inline />
+				</button>
+			</div>
+
+			<button
+				class="mobile-dock__pill-action mobile-dock__pill-menu"
+				id="mobile-dock-menu-btn"
+				type="button"
+				aria-label={i18n(I18nKey.menu)}
+				aria-controls="mobile-dock-card"
+				aria-expanded="false"
+			>
+				<Icon name="material-symbols:menu-rounded" is:inline />
+				<span>{i18n(I18nKey.menu)}</span>
 			</button>
 		</div>
 
-		<button
-			class="mobile-dock__menu-toggle"
-			id="mobile-dock-menu-btn"
-			type="button"
-			aria-label={i18n(I18nKey.menu)}
-			aria-controls="mobile-dock-card"
-			aria-expanded="false"
-		>
-			<span class="mobile-dock__menu-icon" aria-hidden="true">
-				<Icon name="material-symbols:menu-rounded" is:inline />
+		<div class="mobile-dock__bar-card" id="mobile-dock-bar-card" aria-hidden="true" inert>
+			<span class="mobile-dock__brand">
+				<span class="mobile-dock__site-title">{siteTitle}</span>
 			</span>
-			<span class="mobile-dock__close-icon" aria-hidden="true">
+			<button
+				class="mobile-dock__close"
+				id="mobile-dock-close"
+				type="button"
+				aria-label={i18n(I18nKey.close)}
+			>
 				<Icon name="material-symbols:close-rounded" is:inline />
-			</span>
-		</button>
+			</button>
+		</div>
 	</div>
 
-	<div class="mobile-dock__card" id="mobile-dock-card" aria-hidden="true">
+	<div class="mobile-dock__card" id="mobile-dock-card" aria-hidden="true" inert>
 		<div class="mobile-dock__card-inner" tabindex="-1">
 			<div class="mobile-dock__views">
-				<section class="mobile-dock__view is-active" data-dock-view="menu" data-title={i18n(I18nKey.menu)}>
+				<section class="mobile-dock__view is-active" data-dock-view="menu">
 					<nav class="mobile-dock__menu" aria-label={i18n(I18nKey.menu)}>
 						{navLinks.map((link, index) =>
 							link.children && link.children.length > 0 ? (
@@ -202,7 +243,7 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 				</section>
 
 				{showMusic && (
-					<section class="mobile-dock__view" data-dock-view="music" data-title={i18n(I18nKey.music)} hidden>
+					<section class="mobile-dock__view" data-dock-view="music" hidden>
 					<div class="mobile-dock__playlist" id="mobile-dock-playlist" role="listbox" aria-label={i18n(I18nKey.musicPlaylist)}>
 							<p class="mobile-dock__empty" id="mobile-dock-music-empty">{i18n(I18nKey.musicNoPlaying)}</p>
 						</div>
@@ -247,7 +288,7 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 				)}
 
 				{showAnnouncement && (
-					<section id="mobile-dock-announcement-view" class="mobile-dock__view" data-dock-view="announcement" data-title={announcementConfig.title || i18n(I18nKey.announcement)} hidden>
+					<section id="mobile-dock-announcement-view" class="mobile-dock__view" data-dock-view="announcement" hidden>
 						<div class="mobile-dock__announcement-list">
 							{announcements.map((item) => {
 								const external = !!item.link && /^https?:\/\//.test(item.link);
@@ -284,73 +325,12 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 					</section>
 				)}
 
-				<section class="mobile-dock__view" data-dock-view="tags" data-title={i18n(I18nKey.tags)} hidden>
-					<div class="mobile-dock__tag-list">
-						{tags.map((tag) => (
-							<a href={tag.url} class="mobile-dock__tag-row" data-dock-navigation>
-								<span># {tag.name.trim()}</span>
-								<strong>{tag.count}</strong>
-							</a>
-						))}
-					</div>
-				</section>
-
-				<section class="mobile-dock__view" data-dock-view="toc" data-title={i18n(I18nKey.tableOfContents)} hidden>
+				<section class="mobile-dock__view" data-dock-view="toc" hidden>
 					<div class="mobile-dock__toc toc-scroll-container">
 						<div id="mobile-dock-toc-content" class="toc-content"></div>
 					</div>
 				</section>
 			</div>
-
-			<nav class="mobile-dock__toolbar" aria-label={i18n(I18nKey.tools)}>
-				<button type="button" id="mobile-dock-search-btn" aria-label={i18n(I18nKey.search)}>
-					<Icon name="material-symbols:search-rounded" is:inline />
-					<span>{i18n(I18nKey.search)}</span>
-				</button>
-				<button type="button" id="mobile-dock-theme-btn" aria-label={i18n(I18nKey.theme)}>
-					<Icon name="material-symbols:wb-sunny-outline-rounded" is:inline class="mobile-dock__theme-light" />
-					<Icon name="material-symbols:dark-mode-outline-rounded" is:inline class="mobile-dock__theme-dark is-hidden" />
-					<span>{i18n(I18nKey.theme)}</span>
-				</button>
-				{showMusic && (
-					<button type="button" data-view-target="music" aria-label={i18n(I18nKey.music)}>
-						<Icon name="material-symbols:music-note-rounded" is:inline />
-						<span>{i18n(I18nKey.music)}</span>
-					</button>
-				)}
-				{showAnnouncement && (
-					<button
-						class={isHomePath ? undefined : "is-hidden"}
-						id="mobile-dock-announcement-btn"
-						type="button"
-						data-view-target="announcement"
-						aria-label={i18n(I18nKey.announcement)}
-						aria-hidden={isHomePath ? "false" : "true"}
-						tabindex={isHomePath ? 0 : -1}
-					>
-						<Icon name="material-symbols:notifications-outline-rounded" is:inline />
-						<span>{i18n(I18nKey.announcement)}</span>
-					</button>
-				)}
-				<button class="is-hidden" type="button" id="mobile-dock-toc-btn" data-view-target="toc" aria-label={i18n(I18nKey.tableOfContents)}>
-					<Icon name="material-symbols:format-list-bulleted" is:inline />
-					<span>{i18n(I18nKey.tableOfContents)}</span>
-				</button>
-				<button class="is-hidden" type="button" id="mobile-dock-comment-btn" aria-label={i18n(I18nKey.comments)}>
-					<Icon name="mingcute:comment-line" is:inline />
-					<span>{i18n(I18nKey.comments)}</span>
-				</button>
-				<button class="is-hidden" type="button" id="mobile-dock-top-btn" aria-label={i18n(I18nKey.backToTop)}>
-					<Icon name="material-symbols:keyboard-arrow-up-rounded" is:inline />
-					<span>{i18n(I18nKey.top)}</span>
-				</button>
-				{showSpine && (
-					<button type="button" id="mobile-dock-spine-btn" aria-label={i18n(I18nKey.spineModel)}>
-						<Icon name="material-symbols:image-outline" is:inline />
-						<span>{i18n(I18nKey.spineModel)}</span>
-					</button>
-				)}
-			</nav>
 		</div>
 	</div>
 </section>
@@ -358,13 +338,13 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 <script>
 	import I18nKey from "@/i18n/i18nKey";
 	import { i18n } from "@/i18n/translation";
-	import { NAVBAR_PROFILE_TOGGLE_EVENT } from "@/utils/navbar-profile-controller";
 	import { requestSearchModalToggle } from "@/utils/search-modal-controller";
 	import { getStoredTheme, setTheme } from "@/utils/setting-utils";
 	import { onNavigation } from "@/utils/swup-lifecycle";
 
-	type DockShape = "pill" | "bubble" | "card";
-	type DockView = "menu" | "music" | "announcement" | "tags" | "toc";
+	type DockShape = "pill" | "card";
+	type DockView = "menu" | "music" | "announcement" | "toc";
+	type FanAction = "search" | "theme" | "comment" | "top" | "spine";
 	type MusicState = ReturnType<
 		NonNullable<Window["__fireflyMusic"]>["getState"]
 	>;
@@ -378,12 +358,26 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 		const overlay = document.getElementById("mobile-dock-overlay") as HTMLElement;
 		const card = document.getElementById("mobile-dock-card") as HTMLElement;
 		const cardInner = card?.querySelector<HTMLElement>(".mobile-dock__card-inner") as HTMLElement;
-		const contextButton = document.getElementById("mobile-dock-context-btn") as HTMLButtonElement;
+		const fan = document.getElementById("mobile-dock-fan") as HTMLElement;
+		const gearButton = document.getElementById("mobile-dock-gear") as HTMLButtonElement;
 		const menuButton = document.getElementById("mobile-dock-menu-btn") as HTMLButtonElement;
-		const viewTitle = document.getElementById("mobile-dock-view-title") as HTMLElement;
-		const lyricViewport = document.getElementById("mobile-dock-lyric-viewport") as HTMLElement;
-		const lyricText = document.getElementById("mobile-dock-lyric-text") as HTMLElement;
-		if (!dock || !overlay || !card || !cardInner || !contextButton || !menuButton || !viewTitle || !lyricViewport || !lyricText) return;
+		const closeButton = document.getElementById("mobile-dock-close") as HTMLButtonElement;
+		const barPill = document.getElementById("mobile-dock-bar-pill") as HTMLElement;
+		const barCard = document.getElementById("mobile-dock-bar-card") as HTMLElement;
+		if (
+			!dock ||
+			!overlay ||
+			!card ||
+			!cardInner ||
+			!fan ||
+			!gearButton ||
+			!menuButton ||
+			!closeButton ||
+			!barPill ||
+			!barCard
+		) {
+			return;
+		}
 
 		dock.__mobileDockCleanup?.();
 		dock.__mobileDockAbortController?.abort();
@@ -391,9 +385,12 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 		dock.__mobileDockAbortController = abortController;
 		const { signal } = abortController;
 
-		const siteTitle = document.querySelector<HTMLElement>(".mobile-dock__site-title")?.textContent?.trim() || document.title;
 		const views = Array.from(dock.querySelectorAll<HTMLElement>("[data-dock-view]"));
-		const viewButtons = Array.from(dock.querySelectorAll<HTMLButtonElement>("[data-view-target]"));
+		const fanItems = Array.from(fan.querySelectorAll<HTMLButtonElement>(".mobile-dock__fan-item"));
+		const fanAnnouncement = fan.querySelector<HTMLElement>('[data-fan-view="announcement"]');
+		const fanToc = fan.querySelector<HTMLElement>('[data-fan-view="toc"]');
+		const fanComment = fan.querySelector<HTMLElement>('[data-fan-action="comment"]');
+		const fanTop = fan.querySelector<HTMLElement>('[data-fan-action="top"]');
 		const playlist = document.getElementById("mobile-dock-playlist");
 		const musicEmpty = document.getElementById("mobile-dock-music-empty");
 		const progress = document.getElementById("mobile-dock-progress") as HTMLInputElement | null;
@@ -409,35 +406,75 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 		const modeShuffleIcon = modeButton?.querySelector<HTMLElement>(".mobile-dock__mode-shuffle-icon");
 		const volumeUpIcon = muteButton?.querySelector<HTMLElement>(".mobile-dock__volume-up-icon");
 		const volumeOffIcon = muteButton?.querySelector<HTMLElement>(".mobile-dock__volume-off-icon");
-		const tocButton = document.getElementById("mobile-dock-toc-btn");
-		const announcementButton = document.getElementById("mobile-dock-announcement-btn");
-		const commentButton = document.getElementById("mobile-dock-comment-btn");
-		const topButton = document.getElementById("mobile-dock-top-btn");
 
 		let shape: DockShape = "pill";
+		let fanOpen = false;
 		let activeView: DockView = "menu";
 		let musicState: MusicState | null = null;
-		let displayedLyric = "";
 		let playlistSignature = "";
 		let lastFocusedPlaylistIndex: number | null = null;
 		let lastScrollY = window.scrollY;
-		let idleExpandTimer: number | null = null;
 		let previousFocus: HTMLElement | null = null;
 		let previousBodyOverflow = "";
 		let keyboardOpen = false;
 		let mobileTOCManager: { cleanup: () => void } | null = null;
 		let scrollFrame: number | null = null;
-		let closingTimer: number | null = null;
+		let scrollHideTimer: number | null = null;
 
-		function prefersReducedMotion() {
-			return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		function setDockHidden(hidden: boolean) {
+			dock.classList.toggle("is-scroll-hidden", hidden);
 		}
 
-		function clearMotionTimers() {
-			if (closingTimer !== null) window.clearTimeout(closingTimer);
-			closingTimer = null;
-			dock.classList.remove("is-closing");
-			overlay.classList.remove("is-closing");
+		/** 按实际文字宽度收紧胶囊，避免固定宽度留下大片左右空位 */
+		function syncPillWidth() {
+			barPill.style.width = "max-content";
+			// 用布局宽度而不是 getBoundingClientRect：卡片收起过程中 barPill 还带着
+			// scale(0.92)，量出来会偏小，切页后文字就会被挤成两行
+			const width = barPill.offsetWidth;
+			barPill.style.width = "";
+			if (width > 0) {
+				dock.style.setProperty(
+					"--mobile-dock-pill-width",
+					`${Math.ceil(width)}px`,
+				);
+			}
+		}
+
+		/** 齿轮扇形：可见按钮沿上半圆均匀分布，数量变化时自动加半径防重叠 */
+		function layoutFan() {
+			const items = fanItems.filter((item) => !item.classList.contains("is-hidden"));
+			const rootFont =
+				Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+			const radius = Math.max(6.5 * rootFont, items.length * 1.25 * rootFont);
+			items.forEach((item, index) => {
+				const t = items.length === 1 ? 0.5 : index / (items.length - 1);
+				const degrees = 150 + (30 - 150) * t;
+				const radians = (degrees * Math.PI) / 180;
+				item.style.setProperty("--fan-x", `${Math.round(Math.cos(radians) * radius)}px`);
+				item.style.setProperty("--fan-y", `${Math.round(-Math.sin(radians) * radius)}px`);
+				item.style.setProperty("--fan-index", String(index));
+				item.style.setProperty("--fan-total", String(items.length));
+			});
+		}
+
+		function setFanOpen(open: boolean) {
+			if (open && shape === "card") return;
+			if (fanOpen === open) {
+				if (open) layoutFan();
+				return;
+			}
+			if (!open) {
+				// 收起前先把焦点移出扇形：inert 之后不能再把焦点留在 aria 隐藏的节点里
+				const active = document.activeElement;
+				if (active instanceof HTMLElement && fan.contains(active)) {
+					gearButton.focus({ preventScroll: true });
+				}
+			}
+			fanOpen = open;
+			dock.classList.toggle("is-fan-open", fanOpen);
+			gearButton.setAttribute("aria-expanded", String(fanOpen));
+			fan.inert = !fanOpen;
+			if (fanOpen) layoutFan();
 		}
 
 		function setShape(nextShape: DockShape) {
@@ -446,70 +483,63 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			shape = nextShape;
 			dock.dataset.shape = shape;
 			const isCard = shape === "card";
+
 			menuButton.setAttribute("aria-expanded", String(isCard));
-			menuButton.setAttribute("aria-label", isCard ? i18n(I18nKey.close) : i18n(I18nKey.menu));
-			card.setAttribute("aria-hidden", String(!isCard));
 			overlay.classList.toggle("is-open", isCard);
-			if (!isCard) {
-				overlay.classList.remove("is-closing");
-			}
 			overlay.setAttribute("aria-hidden", String(!isCard));
 
 			if (isCard) {
-				previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : menuButton;
+				// 从扇形按钮进来时焦点会随 fan 一起 inert，回焦落到菜单键
+				const active = document.activeElement;
+				previousFocus =
+					active instanceof HTMLElement && !fan.contains(active)
+						? active
+						: menuButton;
+				// 先收扇形（会先把焦点移到齿轮），再隐藏胶囊层，最后打开卡片
+				setFanOpen(false);
+				barPill.inert = true;
+				barCard.inert = false;
+				barPill.setAttribute("aria-hidden", "true");
+				barCard.setAttribute("aria-hidden", "false");
+				card.inert = false;
+				card.setAttribute("aria-hidden", "false");
+				setDockHidden(false);
 				previousBodyOverflow = document.body.style.overflow;
 				document.body.style.overflow = "hidden";
 				requestAnimationFrame(() => cardInner.focus({ preventScroll: true }));
 			} else if (wasCard) {
+				// 先 inert 再 aria-hidden，浏览器会先把焦点移出卡片
+				card.inert = true;
+				barCard.inert = true;
+				barPill.inert = false;
+				card.setAttribute("aria-hidden", "true");
+				barCard.setAttribute("aria-hidden", "true");
+				barPill.setAttribute("aria-hidden", "false");
 				document.body.style.overflow = previousBodyOverflow;
 				previousFocus?.focus({ preventScroll: true });
 				setView("menu");
 			}
-			if (nextShape === "pill") scheduleLyricMarquee();
 		}
 
 		function openCard(view: DockView = "menu") {
 			setView(view);
-			if (shape === "card") {
-				clearMotionTimers();
-				return;
-			}
 			setShape("card");
 		}
 
 		function closeCard() {
-			if (shape !== "card" || dock.classList.contains("is-closing")) return;
-			if (prefersReducedMotion()) {
-				setShape("pill");
-				return;
-			}
-			dock.classList.add("is-closing");
-			overlay.classList.add("is-closing");
-			closingTimer = window.setTimeout(() => {
-				closingTimer = null;
-				setShape("pill");
-				dock.classList.remove("is-closing");
-			}, 500);
+			if (shape !== "card") return;
+			setShape("pill");
 		}
 
 		function setView(nextView: DockView) {
 			const target = views.find((view) => view.dataset.dockView === nextView);
 			if (!target) return;
 			activeView = nextView;
-			dock.dataset.view = activeView;
 			views.forEach((view) => {
 				const active = view === target;
 				view.hidden = !active;
 				view.classList.toggle("is-active", active);
 			});
-			viewButtons.forEach((button) => {
-				const active = button.dataset.viewTarget === activeView;
-				button.classList.toggle("is-active", active);
-				button.setAttribute("aria-pressed", String(active));
-			});
-			viewTitle.textContent = (nextView === "music" && musicState?.track?.name) || target.dataset.title || i18n(I18nKey.menu);
-			dock.classList.toggle("is-child-view", activeView !== "menu");
-			contextButton.setAttribute("aria-label", activeView === "menu" ? siteTitle : i18n(I18nKey.menu));
 
 			if (activeView === "music") void ensureMusicReady();
 			if (activeView === "toc") void initializeTOC();
@@ -524,8 +554,9 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 				const panel = accordion.querySelector<HTMLElement>(".mobile-dock__submenu");
 				trigger?.setAttribute("aria-expanded", "false");
 				if (panel) {
-					panel.setAttribute("aria-hidden", "true");
+					// 先 inert 让浏览器移走焦点，再标记 aria-hidden
 					panel.inert = true;
+					panel.setAttribute("aria-hidden", "true");
 				}
 			});
 		}
@@ -539,62 +570,11 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 				accordion.classList.toggle("is-open", willOpen);
 				trigger.setAttribute("aria-expanded", String(willOpen));
 				if (panel) {
-					panel.setAttribute("aria-hidden", String(!willOpen));
 					panel.inert = !willOpen;
+					panel.setAttribute("aria-hidden", String(!willOpen));
 				}
 			}, { signal });
 		});
-
-		function scheduleLyricMarquee() {
-			requestAnimationFrame(() => {
-				lyricText.classList.remove("is-marquee");
-				lyricText.style.removeProperty("--mobile-dock-lyric-offset");
-				lyricText.style.removeProperty("--mobile-dock-lyric-duration");
-				if (!dock.classList.contains("has-playing-context") || shape !== "pill") return;
-				const overflow = lyricText.scrollWidth - lyricViewport.clientWidth;
-				if (overflow <= 2) return;
-				lyricText.style.setProperty("--mobile-dock-lyric-offset", `${-Math.ceil(overflow)}px`);
-				lyricText.style.setProperty("--mobile-dock-lyric-duration", `${Math.max(5, overflow / 28 + 3).toFixed(2)}s`);
-				lyricText.classList.add("is-marquee");
-			});
-		}
-
-		function updateContext() {
-			const track = musicState?.track;
-			const isPlaying = !!musicState?.isPlaying && !!track;
-			dock.classList.toggle("has-playing-context", isPlaying);
-			if (!isPlaying || !track) {
-				if (displayedLyric) {
-					displayedLyric = "";
-					lyricText.textContent = "";
-					scheduleLyricMarquee();
-				}
-				contextButton.setAttribute("aria-label", siteTitle);
-				return;
-			}
-
-			let content = track.name;
-			if (musicState?.lyricsStatus === "loading") {
-				content = i18n(I18nKey.musicLoadingLyrics);
-			} else if (
-				musicState?.lyricsStatus === "loaded" &&
-				musicState.currentLrcIndex >= 0 &&
-				musicState.lyrics[musicState.currentLrcIndex]?.text
-			) {
-				content = musicState.lyrics[musicState.currentLrcIndex].text;
-			}
-			if (content !== displayedLyric) {
-				displayedLyric = content;
-				lyricText.textContent = content;
-				scheduleLyricMarquee();
-			}
-			contextButton.setAttribute("aria-label", `${track.name}: ${content}`);
-		}
-
-		function updateMusicViewTitle() {
-			if (activeView !== "music") return;
-			viewTitle.textContent = musicState?.track?.name || i18n(I18nKey.music);
-		}
 
 		function updateMusicControls() {
 			if (!progress || !currentTime || !duration || !playButton || !playIcon || !pauseIcon) return;
@@ -707,10 +687,8 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			const manager = window.__fireflyMusic;
 			if (!manager) return;
 			musicState = manager.getState();
-		updateContext();
-		updateMusicViewTitle();
-		updateMusicControls();
-		renderPlaylist();
+			updateMusicControls();
+			renderPlaylist();
 		}
 
 		async function ensureMusicReady() {
@@ -748,27 +726,29 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			dock.querySelector<HTMLElement>(".mobile-dock__theme-dark")?.classList.toggle("is-hidden", !isDark);
 		}
 
+		function setFanItemVisible(item: HTMLElement | null, visible: boolean) {
+			if (!item) return;
+			if (!visible && item.contains(document.activeElement)) {
+				gearButton.focus({ preventScroll: true });
+			}
+			// is-hidden 是 display:none，元素本身就会离开可访问性树与 Tab 序列，
+			// 不再叠 aria-hidden，避免焦点尚未移出时被浏览器拦截
+			item.classList.toggle("is-hidden", !visible);
+		}
+
 		function updatePathDependent() {
 			const pathname = window.location.pathname;
 			const isHome = pathname === "/" || pathname === "";
 			const isPost = /\/posts?\//.test(pathname);
 			const isFriends = /^\/friends\/?$/.test(pathname);
 			const hasComment = !!document.getElementById("post-comments");
-			announcementButton?.classList.toggle("is-hidden", !isHome);
-			announcementButton?.setAttribute("aria-hidden", String(!isHome));
-			announcementButton?.setAttribute("tabindex", isHome ? "0" : "-1");
-			tocButton?.classList.toggle("is-hidden", !isPost);
-			commentButton?.classList.toggle("is-hidden", !(isPost || isFriends) || !hasComment);
-			topButton?.classList.toggle("is-hidden", window.scrollY <= 200);
+			setFanItemVisible(fanAnnouncement, isHome);
+			setFanItemVisible(fanToc, isPost);
+			setFanItemVisible(fanComment, (isPost || isFriends) && hasComment);
+			setFanItemVisible(fanTop, window.scrollY > 200);
 			if (!isHome && activeView === "announcement") setView("menu");
 			if (!isPost && activeView === "toc") setView("menu");
-		}
-
-		function scheduleIdleExpand() {
-			if (idleExpandTimer !== null) window.clearTimeout(idleExpandTimer);
-			idleExpandTimer = window.setTimeout(() => {
-				if (!keyboardOpen && shape === "bubble") setShape("pill");
-			}, 1800);
+			if (fanOpen) layoutFan();
 		}
 
 		function onScroll() {
@@ -778,11 +758,18 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 				const y = window.scrollY;
 				const delta = y - lastScrollY;
 				lastScrollY = y;
-				topButton?.classList.toggle("is-hidden", y <= 200);
+				if (fanOpen) setFanOpen(false);
+				setFanItemVisible(fanTop, y > 200);
 				if (keyboardOpen || shape === "card") return;
-				if (delta >= 8 && y > 80) setShape("bubble");
-				else if (delta <= -8) setShape("pill");
-				scheduleIdleExpand();
+
+				// 下滑立即让出视口；拖动期间保持隐藏，
+				// 停手（滚动静止）后再回弹显示，避免惯性滚动里来回抽动
+				if (delta > 6 && y > 80) setDockHidden(true);
+				if (scrollHideTimer !== null) window.clearTimeout(scrollHideTimer);
+				scrollHideTimer = window.setTimeout(() => {
+					scrollHideTimer = null;
+					setDockHidden(false);
+				}, 180);
 			});
 		}
 
@@ -792,35 +779,72 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			if (open && shape === "card") closeCard();
 		}
 
-		menuButton.addEventListener("click", () => {
-			if (shape === "bubble") {
-				setShape("pill");
-				return;
-			}
-			if (dock.classList.contains("is-closing")) openCard("menu");
-			else if (shape === "card") closeCard();
-			else openCard("menu");
+		gearButton.addEventListener("click", () => {
+			setFanOpen(!fanOpen);
 		}, { signal });
 
-	contextButton.addEventListener("click", () => {
-		if (shape === "bubble") {
-			setShape("pill");
-			return;
-		}
-		if (shape === "card") {
-			if (activeView !== "menu") setView("menu");
-			return;
-		}
-		// 播放中站名位是歌词，点击进音乐视图；否则打开导航资料卡面板
-		// （回首页交给左侧 logo 链接，PC 端同款面板由 profile 控制器接管）
-		if (musicState?.isPlaying && musicState.track) openCard("music");
-		else window.dispatchEvent(new CustomEvent(NAVBAR_PROFILE_TOGGLE_EVENT));
-	}, { signal });
+		menuButton.addEventListener("click", () => {
+			setFanOpen(false);
+			openCard("menu");
+		}, { signal });
 
-	overlay.addEventListener("click", closeCard, { signal });
-		viewButtons.forEach((button) => {
-			button.addEventListener("click", () => setView(button.dataset.viewTarget as DockView), { signal });
-		});
+		closeButton.addEventListener("click", closeCard, { signal });
+		overlay.addEventListener("click", closeCard, { signal });
+
+		fan.addEventListener("click", (event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+
+			const viewItem = target.closest<HTMLElement>("[data-fan-view]");
+			const view = viewItem?.dataset.fanView;
+			if (view === "music" || view === "announcement" || view === "toc") {
+				openCard(view);
+				return;
+			}
+
+			const actionItem = target.closest<HTMLElement>("[data-fan-action]");
+			const action = actionItem?.dataset.fanAction as FanAction | undefined;
+			if (!action) return;
+
+			switch (action) {
+				case "search":
+					setFanOpen(false);
+					requestSearchModalToggle();
+					break;
+				case "theme": {
+					const current = getStoredTheme();
+					const resolved =
+						current === "system"
+							? document.documentElement.classList.contains("dark")
+								? "dark"
+								: "light"
+							: current;
+					setTheme(resolved === "light" ? "dark" : "light");
+					updateThemeIcon();
+					break;
+				}
+				case "comment":
+					setFanOpen(false);
+					document
+						.getElementById("post-comments")
+						?.scrollIntoView({ behavior: "smooth", block: "start" });
+					break;
+				case "top":
+					setFanOpen(false);
+					window.scroll({ top: 0, behavior: "smooth" });
+					break;
+				case "spine": {
+					const targetNode = document.getElementById("spine-model-container");
+					if (!targetNode) return;
+					const hidden = targetNode.style.display === "none";
+					targetNode.style.display = hidden ? "" : "none";
+					localStorage.setItem("spine-hidden", String(!hidden));
+					actionItem?.setAttribute("aria-pressed", String(hidden));
+					setFanOpen(false);
+					break;
+				}
+			}
+		}, { signal });
 
 		dock.addEventListener("click", (event) => {
 			const target = event.target as HTMLElement;
@@ -836,38 +860,12 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			if (target.closest("#mobile-dock-toc-content a")) window.setTimeout(closeCard, 0);
 		}, { signal });
 
-		document.getElementById("mobile-dock-search-btn")?.addEventListener("click", () => {
-			closeCard();
-			requestSearchModalToggle();
-		}, { signal });
-
-		document.getElementById("mobile-dock-theme-btn")?.addEventListener("click", () => {
-			const current = getStoredTheme();
-			const resolved = current === "system"
-				? document.documentElement.classList.contains("dark") ? "dark" : "light"
-				: current;
-			setTheme(resolved === "light" ? "dark" : "light");
-			updateThemeIcon();
-		}, { signal });
-
-		document.getElementById("mobile-dock-comment-btn")?.addEventListener("click", () => {
-			closeCard();
-			document.getElementById("post-comments")?.scrollIntoView({ behavior: "smooth", block: "start" });
-		}, { signal });
-
-		document.getElementById("mobile-dock-top-btn")?.addEventListener("click", () => {
-			closeCard();
-			window.scroll({ top: 0, behavior: "smooth" });
-		}, { signal });
-
-		document.getElementById("mobile-dock-spine-btn")?.addEventListener("click", (event) => {
-			const target = document.getElementById("spine-model-container");
-			if (!target) return;
-			const hidden = target.style.display === "none";
-			target.style.display = hidden ? "" : "none";
-			localStorage.setItem("spine-hidden", String(!hidden));
-			(event.currentTarget as HTMLElement).setAttribute("aria-pressed", String(hidden));
-			closeCard();
+		// 点扇形外部收起；点在 dock 内部时由各按钮自己处理
+		document.addEventListener("pointerdown", (event) => {
+			if (!fanOpen) return;
+			const target = event.target;
+			if (target instanceof Node && dock.contains(target)) return;
+			setFanOpen(false);
 		}, { signal });
 
 		document.getElementById("mobile-dock-prev-btn")?.addEventListener("click", () => window.__fireflyMusic?.playPrev(), { signal });
@@ -881,14 +879,18 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			window.__fireflyMusic?.seek(value / 100);
 		}, { signal });
 
-		lyricViewport.addEventListener("touchstart", () => lyricText.classList.add("is-paused"), { passive: true, signal });
-		lyricViewport.addEventListener("touchend", () => lyricText.classList.remove("is-paused"), { passive: true, signal });
-
 		const musicEvents = ["fm:init", "fm:track", "fm:play-state", "fm:time", "fm:mode", "fm:volume", "fm:lyrics", "fm:lrc-index", "fm:error"];
 		musicEvents.forEach((eventName) => window.addEventListener(eventName, syncMusicState, { signal }));
 		window.addEventListener("theme-change", updateThemeIcon, { signal });
-		window.addEventListener("resize", scheduleLyricMarquee, { passive: true, signal });
 		window.addEventListener("scroll", onScroll, { passive: true, signal });
+		window.addEventListener("resize", syncPillWidth, {
+			passive: true,
+			signal,
+		});
+		document.fonts?.addEventListener("loadingdone", syncPillWidth, { signal });
+		void document.fonts?.ready.then(() => {
+			if (!signal.aborted) syncPillWidth();
+		}).catch(() => undefined);
 
 		document.addEventListener("focusin", (event) => {
 			const target = event.target;
@@ -900,16 +902,26 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 		}), { signal });
 
 		document.addEventListener("keydown", (event) => {
-			if (shape !== "card") return;
 			if (event.key === "Escape") {
-				event.preventDefault();
-				closeCard();
+				if (shape === "card") {
+					event.preventDefault();
+					closeCard();
+					return;
+				}
+				if (fanOpen) {
+					event.preventDefault();
+					setFanOpen(false);
+					gearButton.focus();
+				}
 				return;
 			}
-			if (event.key !== "Tab") return;
+			if (shape !== "card" || event.key !== "Tab") return;
 			const focusable = Array.from(dock.querySelectorAll<HTMLElement>(
 				'a[href]:not([hidden]), button:not([disabled]):not(.is-hidden), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-			)).filter((element) => element.offsetParent !== null);
+			)).filter(
+				(element) =>
+					element.offsetParent !== null && !element.closest("[inert]"),
+			);
 			if (focusable.length === 0) return;
 			const first = focusable[0];
 			const last = focusable[focusable.length - 1];
@@ -927,21 +939,23 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 			mobileTOCManager?.cleanup();
 			mobileTOCManager = null;
 			lastScrollY = window.scrollY;
-			setKeyboardOpen(false);
-			if (shape === "card") {
-				closeCard();
-			} else {
-				setShape("pill");
+			if (scrollHideTimer !== null) {
+				window.clearTimeout(scrollHideTimer);
+				scrollHideTimer = null;
 			}
+			setDockHidden(false);
+			setFanOpen(false);
+			setKeyboardOpen(false);
+			if (shape === "card") closeCard();
 			closeOpenAccordion();
 			updatePathDependent();
 			syncMusicState();
+			syncPillWidth();
 		}, { signal });
 
 		dock.__mobileDockCleanup = () => {
-			if (idleExpandTimer !== null) window.clearTimeout(idleExpandTimer);
 			if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
-			clearMotionTimers();
+			if (scrollHideTimer !== null) window.clearTimeout(scrollHideTimer);
 			mobileTOCManager?.cleanup();
 			document.body.style.overflow = previousBodyOverflow;
 		};
@@ -949,5 +963,6 @@ const isHomePath = Astro.url.pathname === "/" || Astro.url.pathname === "";
 		updateThemeIcon();
 		updatePathDependent();
 		syncMusicState();
+		syncPillWidth();
 	})();
 </script>

@@ -483,6 +483,13 @@
 
 /* 触屏没有悬停态：卡片回到普通文档流，头像常驻、描述最多铺 3 行 */
 @media (hover: none) {
+	/* 触屏卡片不会左右撑开，不再需要为悬停预留出血区；
+	   否则负 margin 的盒子会比视口宽，把页面撑出横向溢出 */
+	.friend-accordion-body-inner {
+		margin-inline: 0;
+		padding-inline: 0;
+	}
+
 	.friend-card-slot {
 		height: auto;
 	}

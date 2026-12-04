@@ -1,6 +1,6 @@
 /* ============================================
    移动端统一变形 Dock — 来自 MobileDock.astro
-   胶囊 / 滚动气泡 / 菜单与工具内容卡片
+   左主页 / 中齿轮扇形 / 右菜单；菜单与音乐共用同一张展开卡片
    ============================================ */
 
 .mobile-dock,
@@ -20,43 +20,56 @@
 	}
 
 	.mobile-dock {
-		--mobile-dock-edge: max(0.75rem, env(safe-area-inset-right, 0px));
+		--mobile-dock-edge: max(
+			0.75rem,
+			env(safe-area-inset-left, 0px),
+			env(safe-area-inset-right, 0px)
+		);
 		--mobile-dock-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+		--mobile-dock-radius: 1.75rem;
+		--mobile-dock-bar-h: 3.5rem;
+		--mobile-dock-fan-size: 2.5rem;
+		/* 卡片内容与外壳之间的同心内衬：内层圆角 = 外层圆角 - 这个值 */
+		--mobile-dock-inset: 0.375rem;
+		/* 列表内容与卡片头的公共左缘：卡片内衬 + 列表内边距 + 行内边距 */
+		--mobile-dock-content-inset: calc(
+			var(--mobile-dock-inset) + 0.25rem + 0.5rem
+		);
+		/* 首屏先给一个接近内容的宽度，脚本再按实际文字测得更精确的值 */
+		--mobile-dock-pill-width: min(
+			calc(100% - 2 * var(--mobile-dock-edge)),
+			15rem
+		);
+		--mobile-dock-card-width: min(
+			calc(100% - 2 * var(--mobile-dock-edge)),
+			36rem
+		);
 		--mobile-dock-motion: cubic-bezier(0.22, 1, 0.36, 1);
-		--mobile-dock-content-top-padding: 0.75rem;
-		/* 左侧留白与右侧 edge 同值，保证 dock 左右对称 —— 胶囊态和展开卡片共用，
-		   想让 dock 更长/更短就同时调这一个值和 --mobile-dock-edge */
-		--mobile-dock-inset-left: 0.75rem;
+		--mobile-dock-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+		--mobile-dock-shift-y: 0px;
 		position: fixed;
-		right: var(--mobile-dock-edge);
+		left: 50%;
 		bottom: var(--mobile-dock-bottom);
 		z-index: 74;
 		display: flex;
+		/* bar 在 DOM 里靠前、视觉上贴底：卡片从它上方长出来 */
 		flex-direction: column-reverse;
-		align-items: stretch;
-		/* 铺满可用宽度。原来的 28rem 上限会让 dock 在 472px 以上的视窗里右贴边、
-		   左边空出一大段。左侧取留白与安全区的较大值，横屏有刘海也不会被挤偏。
-		   这里必须用 100%（= 固定定位的包含块，即不含滚动条的视口），
-		   不能写 100vw：100vw 把纵向滚动条也算进宽度，而 right 是按不含滚动条的
-		   视口解析的，两者一混，dock 就比可视区宽出一个滚动条，
-		   左边缘被顶到屏幕外、右边吃掉安全区——长页面（友链）上最明显 */
-		width: calc(
-			100% - var(--mobile-dock-edge) -
-				max(var(--mobile-dock-inset-left), env(safe-area-inset-left, 0px))
-		);
-		max-width: calc(100% - 1.5rem);
+		width: var(--mobile-dock-pill-width);
+		max-width: calc(100% - 2 * var(--mobile-dock-edge));
 		max-height: 70dvh;
 		color: var(--deep-text);
 		background: var(--mobile-dock-surface);
 		border: 0;
-		border-radius: 1.825rem;
+		border-radius: var(--mobile-dock-radius);
 		box-shadow: 0 0.65rem 1.8rem rgb(0 0 0 / 14%);
-		overflow: hidden;
-		transform-origin: bottom right;
+		/* 胶囊态必须放行溢出：齿轮扇形按钮要浮到条的上方 */
+		overflow: visible;
+		transform: translate(-50%, var(--mobile-dock-shift-y));
 		transition:
-			width 500ms var(--mobile-dock-motion),
-			border-radius 500ms var(--mobile-dock-motion),
-			transform 500ms var(--mobile-dock-motion),
+			/* 收起：等卡片高度收完，再横向缩回胶囊 */
+			width 320ms var(--mobile-dock-motion) 300ms,
+			transform 420ms var(--mobile-dock-spring),
+			border-radius 320ms var(--mobile-dock-motion),
 			opacity 180ms ease,
 			box-shadow 240ms ease;
 	}
@@ -65,131 +78,217 @@
 		box-shadow: 0 0.65rem 1.8rem rgb(0 0 0 / 34%);
 	}
 
-	.mobile-dock[data-shape="bubble"] {
-		width: 3.65rem;
-		height: 3.65rem;
-		min-height: 3.65rem;
-		max-height: 3.65rem;
-		aspect-ratio: 1;
-		border-radius: 50%;
-	}
-
-	/* 宽度沿用基础规则（铺满 - 左右留白），这里只定形状 */
-	.mobile-dock[data-shape="pill"] {
-		border-radius: 1.825rem;
-	}
-
+	/* 展开：先横向扩张，高度等宽度到位后再长 */
 	.mobile-dock[data-shape="card"] {
-		border-radius: 1.25rem;
+		width: var(--mobile-dock-card-width);
+		overflow: hidden;
+		transition:
+			width 320ms var(--mobile-dock-motion) 0s,
+			transform 420ms var(--mobile-dock-spring),
+			border-radius 320ms var(--mobile-dock-motion),
+			opacity 180ms ease,
+			box-shadow 240ms ease;
 	}
 
+	/* 下滑让位 / 键盘弹出：整颗胶囊滑出视口；松手后由基态回弹 */
+	.mobile-dock.is-scroll-hidden,
 	.mobile-dock.is-keyboard-open {
-		transform: translateY(calc(100% + var(--mobile-dock-bottom) + 1rem));
+		--mobile-dock-shift-y: calc(
+			100% + var(--mobile-dock-bottom) + 1rem
+		);
 		opacity: 0;
+		pointer-events: none;
+		transition:
+			transform 240ms cubic-bezier(0.4, 0, 1, 1),
+			opacity 160ms ease,
+			width 320ms var(--mobile-dock-motion) 300ms;
+	}
+
+	/* ── bar：胶囊层与卡片头共用同一条底栏 ── */
+	.mobile-dock__bar {
+		position: relative;
+		width: 100%;
+		min-height: var(--mobile-dock-bar-h);
+		flex: 0 0 auto;
+	}
+
+	.mobile-dock__bar-pill {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		/* 只留下按钮之间的一档呼吸，不再把三个键撑到胶囊两端 */
+		gap: 0.75rem;
+		width: 100%;
+		min-height: var(--mobile-dock-bar-h);
+		padding: 0.25rem 0.5rem;
+		box-sizing: border-box;
+		transition:
+			opacity 160ms ease,
+			transform 240ms var(--mobile-dock-motion);
+	}
+
+	/* 展开时先让位给卡片头；收起时等卡片缩完再回来 */
+	.mobile-dock[data-shape="card"] .mobile-dock__bar-pill {
+		opacity: 0;
+		transform: scale(0.92);
 		pointer-events: none;
 	}
 
-	.mobile-dock__bar {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		min-height: 3.25rem;
-		padding: 0.2rem 0.35rem 0.2rem 0.65rem;
-		transition: border-color 200ms ease, padding 260ms ease;
+	.mobile-dock:not([data-shape="card"]) .mobile-dock__bar-pill {
+		transition-delay: 300ms;
 	}
 
-	.mobile-dock__context-action,
-	.mobile-dock__menu-toggle,
-	.mobile-dock__toolbar button,
-	.mobile-dock__transport button,
-	.mobile-dock__playlist-item,
-	.mobile-dock__menu-row,
-	.mobile-dock__submenu-row {
+	.mobile-dock__pill-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		min-width: 4.25rem;
+		flex: 0 0 auto;
+		white-space: nowrap;
+		height: 2.75rem;
+		padding: 0 0.5rem;
 		border: 0;
-		color: inherit;
+		border-radius: var(--radius-full);
 		background: transparent;
+		color: var(--deep-text);
+		font-size: 0.95rem;
+		font-weight: 600;
+		text-decoration: none;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	.mobile-dock__context {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		min-width: 0;
-		min-height: 2.75rem;
-		flex: 1;
-		padding: 0 0.25rem;
-		border-radius: var(--radius-full);
-		overflow: hidden;
-		transition:
-			flex-basis 320ms var(--mobile-dock-motion),
-			opacity 160ms ease,
-			padding 260ms ease,
-			background-color 180ms ease;
+	.mobile-dock__pill-action svg {
+		width: 1.15rem;
+		height: 1.15rem;
+		flex: 0 0 auto;
+		opacity: 0.82;
 	}
 
-	.mobile-dock__context-action {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		min-width: 0;
-		min-height: 2.75rem;
-		flex: 1;
-		padding: 0 0.25rem;
-		text-align: left;
-		border-radius: var(--radius-full);
-		overflow: hidden;
-	}
-
-	.mobile-dock__context-action:active,
-	.mobile-dock__menu-toggle:active,
-	.mobile-dock__toolbar button:active,
-	.mobile-dock__transport button:active {
-		background: var(--btn-plain-bg-active);
-	}
-
-	.mobile-dock__site-mark {
-		display: none;
+	/* ── 齿轮与扇形操作键 ── */
+	.mobile-dock__gear-wrap {
+		position: relative;
+		display: grid;
 		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		flex: 0 0 2.75rem;
+		flex: 0 0 auto;
+	}
+
+	.mobile-dock__gear {
+		position: relative;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		border: 0;
 		border-radius: 50%;
-		color: inherit;
-		overflow: hidden;
+		background: var(--deep-text);
+		color: var(--mobile-dock-surface);
+		font-size: 1.35rem;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			transform 460ms var(--mobile-dock-spring),
+			background-color 160ms ease;
+	}
+
+	.mobile-dock.is-fan-open .mobile-dock__gear {
+		transform: rotate(90deg) scale(1.14);
+	}
+
+	.mobile-dock__fan {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 0;
+		height: 0;
+		pointer-events: none;
+		z-index: 1;
+	}
+
+	.mobile-dock__fan-item {
+		position: absolute;
+		top: 0;
+		left: 0;
+		display: grid;
+		place-items: center;
+		width: var(--mobile-dock-fan-size);
+		height: var(--mobile-dock-fan-size);
+		margin: calc(var(--mobile-dock-fan-size) / -2) 0 0
+			calc(var(--mobile-dock-fan-size) / -2);
+		border: 1px solid var(--line-divider);
+		border-radius: 50%;
+		background: var(--mobile-dock-surface);
+		color: var(--deep-text);
+		font-size: 1.2rem;
+		box-shadow: 0 0.4rem 1.2rem rgb(0 0 0 / 16%);
+		opacity: 0;
+		pointer-events: none;
+		transform: translate3d(0, 0, 0) scale(0.2);
+		transition:
+			transform 480ms var(--mobile-dock-spring),
+			opacity 180ms ease,
+			background-color 160ms ease,
+			color 160ms ease;
+		transition-delay: calc(
+			(var(--fan-total, 1) - var(--fan-index, 0)) * 35ms
+		);
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	.mobile-dock__site-mark img,
-	.mobile-dock__site-mark picture,
-	.mobile-dock__site-mark svg {
-		display: block;
-		width: 1.75rem;
-		height: 1.75rem;
-		object-fit: contain;
+	.mobile-dock.is-fan-open .mobile-dock__fan-item {
+		opacity: 1;
+		pointer-events: auto;
+		transform: translate3d(var(--fan-x, 0), var(--fan-y, 0), 0) scale(1);
+		transition-delay: calc(var(--fan-index, 0) * 35ms);
 	}
 
-	.mobile-dock__back-mark {
-		display: none;
-		place-items: center;
-		width: 1.65rem;
-		height: 1.65rem;
-		flex: 0 0 auto;
-		font-size: 1.2rem;
+	.mobile-dock__fan-item:hover,
+	.mobile-dock__fan-item:focus-visible {
 		color: var(--primary);
+		background: var(--btn-plain-bg-hover);
 	}
 
-	.mobile-dock__context-viewport {
-		display: block;
+	/* ── 卡片头：品牌名 + 关闭 ── */
+	.mobile-dock__bar-card {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.25rem var(--mobile-dock-content-inset);
+		box-sizing: border-box;
+		opacity: 0;
+		pointer-events: none;
+		transform: translateY(0.35rem) scale(0.98);
+		transition:
+			opacity 180ms ease,
+			transform 240ms var(--mobile-dock-motion);
+	}
+
+	.mobile-dock[data-shape="card"] .mobile-dock__bar-card {
+		opacity: 1;
+		pointer-events: auto;
+		transform: none;
+		transition-delay: 160ms;
+	}
+
+	/* 收起时让卡片头先陪卡片收一段，再和胶囊控制交叉淡换，
+	   避免中间出现一条没有内容的空 bar */
+	.mobile-dock:not([data-shape="card"]) .mobile-dock__bar-card {
+		transition-delay: 120ms;
+	}
+
+	.mobile-dock__brand {
+		display: flex;
+		align-items: center;
 		min-width: 0;
 		flex: 1;
-		overflow: hidden;
 	}
 
-	.mobile-dock__site-title,
-	.mobile-dock__view-title {
-		display: block;
+	.mobile-dock__site-title {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -198,156 +297,38 @@
 		letter-spacing: 0.01em;
 	}
 
-	.mobile-dock__view-title,
-	.mobile-dock__lyric-viewport {
-		display: none;
-	}
-
-	.mobile-dock__lyric-viewport {
-		min-width: 0;
-		width: 100%;
-		/* 左内边距与遮罩左渐变同宽：文字起始点落在渐变达到不透明的位置，
-		   静止歌词的首字不会被渐变吃掉半边；跑马灯滚出时仍在渐变带内淡出 */
-		padding-left: 0.5rem;
-		overflow: hidden;
-		white-space: nowrap;
-		mask-image: linear-gradient(90deg, transparent 0, #000 0.5rem, #000 calc(100% - 0.5rem), transparent 100%);
-		-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 0.5rem, #000 calc(100% - 0.5rem), transparent 100%);
-	}
-
-	.mobile-dock__lyric-text {
-		display: inline-block;
-		min-width: max-content;
-		font-size: 0.95rem;
-		font-weight: 600;
-		line-height: 1.4;
-		will-change: transform;
-	}
-
-	.mobile-dock__lyric-text.is-marquee {
-		animation: mobile-dock-lyric-marquee var(--mobile-dock-lyric-duration, 7s) ease-in-out infinite alternate;
-	}
-
-	.mobile-dock__lyric-text.is-paused {
-		animation-play-state: paused;
-	}
-
-	.mobile-dock.has-playing-context[data-shape="pill"] .mobile-dock__site-title {
-		display: none;
-	}
-
-	.mobile-dock[data-shape="pill"] .mobile-dock__site-mark {
-		display: grid;
-	}
-
-	.mobile-dock.has-playing-context[data-shape="pill"] .mobile-dock__context {
-		gap: 0.25rem;
-	}
-
-	.mobile-dock.has-playing-context[data-shape="pill"] .mobile-dock__lyric-viewport {
-		display: block;
-	}
-
-	.mobile-dock[data-shape="card"]:not(.is-child-view) .mobile-dock__site-mark {
-		display: grid;
-	}
-
-	.mobile-dock.has-playing-context[data-shape="card"]:not(.is-child-view) .mobile-dock__site-title {
-		display: none;
-	}
-
-	.mobile-dock.has-playing-context[data-shape="card"]:not(.is-child-view) .mobile-dock__lyric-viewport {
-		display: block;
-	}
-
-	.mobile-dock[data-shape="card"].is-child-view .mobile-dock__site-title,
-	.mobile-dock[data-shape="card"].is-child-view .mobile-dock__lyric-viewport,
-	.mobile-dock[data-shape="card"].is-child-view .mobile-dock__site-mark {
-		display: none;
-	}
-
-	.mobile-dock[data-shape="card"].is-child-view .mobile-dock__view-title {
-		display: block;
-	}
-
-	.mobile-dock[data-shape="card"].is-child-view .mobile-dock__back-mark {
-		display: grid;
-	}
-
-	.mobile-dock[data-shape="bubble"] .mobile-dock__context {
-		flex: 0 0 0;
-		width: 0;
-		min-height: 0;
-		padding: 0;
-		opacity: 0;
-		pointer-events: none;
-	}
-
-	.mobile-dock__menu-toggle {
+	.mobile-dock__close {
 		display: grid;
 		place-items: center;
-		position: relative;
-		width: 2.85rem;
-		height: 2.85rem;
-		flex: 0 0 2.85rem;
-		border-radius: var(--radius-full);
-		font-size: 1.5rem;
+		width: 2.5rem;
+		height: 2.5rem;
+		flex: 0 0 2.5rem;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: var(--deep-text);
+		font-size: 1.4rem;
+		cursor: pointer;
+		opacity: 0;
+		transform: rotate(-90deg) scale(0.8);
 		transition:
-			background-color 180ms ease,
-			transform 260ms var(--mobile-dock-motion);
+			opacity 160ms ease,
+			transform 240ms var(--mobile-dock-spring),
+			background-color 160ms ease;
+		-webkit-tap-highlight-color: transparent;
 	}
 
-	.mobile-dock[data-shape="bubble"] .mobile-dock__bar {
-		width: 100%;
-		height: 100%;
-		min-height: 0;
-		justify-content: center;
-		padding: 0.4rem;
-		box-sizing: border-box;
-	}
-
-	.mobile-dock[data-shape="bubble"] .mobile-dock__menu-toggle {
-		width: 2.8rem;
-		flex-basis: 2.8rem;
+	.mobile-dock[data-shape="card"] .mobile-dock__close {
+		opacity: 1;
 		transform: none;
+		transition-delay: 180ms;
 	}
 
-	.mobile-dock__menu-icon,
-	.mobile-dock__close-icon {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		transition:
-			opacity 180ms ease,
-			transform 260ms var(--mobile-dock-motion);
+	.mobile-dock__close:hover {
+		background: var(--btn-plain-bg-hover);
 	}
 
-	.mobile-dock__close-icon {
-		opacity: 0;
-		transform: rotate(-90deg) scale(0.72);
-	}
-
-	.mobile-dock[data-shape="card"] .mobile-dock__menu-icon {
-		opacity: 0;
-		transform: rotate(90deg) scale(0.72);
-	}
-
-	.mobile-dock[data-shape="card"] .mobile-dock__close-icon {
-		opacity: 1;
-		transform: rotate(0) scale(1);
-	}
-
-	.mobile-dock.is-closing .mobile-dock__menu-icon {
-		opacity: 1;
-		transform: rotate(0) scale(1);
-	}
-
-	.mobile-dock.is-closing .mobile-dock__close-icon {
-		opacity: 0;
-		transform: rotate(-90deg) scale(0.72);
-	}
-
+	/* ── 卡片：宽度到位后再向上展开高度 ── */
 	.mobile-dock__card {
 		display: grid;
 		grid-template-rows: 0fr;
@@ -355,81 +336,57 @@
 		min-height: 0;
 		overflow: hidden;
 		pointer-events: none;
-		transition: grid-template-rows 500ms var(--mobile-dock-motion);
+		transition: grid-template-rows 300ms var(--mobile-dock-motion);
 	}
 
 	.mobile-dock[data-shape="card"] .mobile-dock__card {
 		grid-template-rows: 1fr;
 		pointer-events: auto;
-	}
-
-	.mobile-dock.is-closing .mobile-dock__card {
-		grid-template-rows: 0fr;
-		pointer-events: none;
-		transition: grid-template-rows 500ms var(--mobile-dock-motion);
+		transition-delay: 300ms;
 	}
 
 	.mobile-dock__card-inner {
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		min-height: 0;
-		max-height: calc(70dvh - 3.25rem);
+		max-height: calc(70dvh - var(--mobile-dock-bar-h));
+		/* 只留横向内衬：纵向 padding 会让 0fr 收起态仍占一条高度 */
+		padding: 0 var(--mobile-dock-inset);
+		box-sizing: border-box;
 		overflow: hidden;
 		outline: none;
 	}
 
-	.mobile-dock__views,
-	.mobile-dock__toolbar {
+	.mobile-dock__views {
+		min-height: 0;
+		max-height: calc(70dvh - var(--mobile-dock-bar-h));
+		padding-top: 0.375rem;
+		box-sizing: border-box;
+		overflow: hidden;
 		opacity: 0;
 		transform: translate3d(0, 0.65rem, 0);
 		transition:
-			opacity 200ms ease,
-			transform 280ms var(--mobile-dock-motion);
-	}
-
-	.mobile-dock[data-shape="card"] .mobile-dock__views,
-	.mobile-dock[data-shape="card"] .mobile-dock__toolbar {
-		opacity: 1;
-		transform: translate3d(0, 0, 0);
+			opacity 180ms ease,
+			transform 260ms var(--mobile-dock-motion);
 	}
 
 	.mobile-dock[data-shape="card"] .mobile-dock__views {
-		transition-delay: 150ms;
-	}
-
-	.mobile-dock[data-shape="card"] .mobile-dock__toolbar {
-		transition-delay: 220ms;
-	}
-
-	.mobile-dock.is-closing .mobile-dock__views {
-		opacity: 0;
-		transform: translate3d(0, 0.65rem, 0);
-		transition-delay: 0ms;
-	}
-
-	.mobile-dock.is-closing .mobile-dock__toolbar {
-		opacity: 0;
-		transform: none;
-		transition: none;
-	}
-
-	.mobile-dock__views {
-		min-height: 0;
-		max-height: calc(70dvh - 7.3rem - var(--mobile-dock-content-top-padding));
-		padding-top: var(--mobile-dock-content-top-padding);
-		box-sizing: border-box;
-		overflow: hidden;
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+		transition-delay: 420ms;
 	}
 
 	.mobile-dock__view {
 		display: none;
 		flex-direction: column;
 		min-height: 0;
-		/* 比外层再多减一份 content-top-padding：外层容器的 padding-top 占的
-		   正是这份高度，不扣掉的话视图顶满时底边越过容器的裁切线，音乐控制
-		   区的下内边距被整段裁掉，播放按钮会贴死工具栏分隔线 */
 		max-height: calc(
-			70dvh - 7.3rem - var(--mobile-dock-content-top-padding) * 2
+			70dvh - var(--mobile-dock-bar-h) - 0.375rem
+		);
+		/* 整卡同色；内容区只负责裁切与滚动 */
+		border-radius: calc(
+			var(--mobile-dock-radius) - var(--mobile-dock-inset)
 		);
 		overflow-y: auto;
 		overflow-x: hidden;
@@ -447,10 +404,14 @@
 		display: none !important;
 	}
 
+	.mobile-dock__view[data-dock-view="music"] {
+		overflow: hidden;
+	}
+
+	/* ── 菜单列表：直分隔线，无圆角、无点击高亮 ── */
 	.mobile-dock__menu,
-	.mobile-dock__announcement-list,
-	.mobile-dock__tag-list {
-		padding: 0.35rem 0.85rem 0.75rem;
+	.mobile-dock__announcement-list {
+		padding: 0.25rem 0.25rem 0.75rem;
 	}
 
 	.mobile-dock__menu-row,
@@ -460,39 +421,36 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		width: 100%;
-		min-height: 3.25rem;
-		padding: 0.65rem 0.4rem;
-		text-decoration: none;
+		min-height: 3rem;
+		padding: 0.625rem 0.5rem;
+		border: 0;
+		background: transparent;
 		color: inherit;
 		font-size: 1rem;
 		font-weight: 560;
-		transition: color 160ms ease, background-color 160ms ease, padding 180ms ease;
+		text-align: start;
+		text-decoration: none;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
 	}
 
+	/* 直线分隔：线在行盒底边，不再跟随圆角弯曲 */
 	.mobile-dock__menu-row {
 		border-bottom: 1px solid var(--line-divider);
 	}
 
 	.mobile-dock__menu > .mobile-dock__menu-row:last-child,
-	.mobile-dock__menu > .mobile-dock__accordion:last-child .mobile-dock__accordion-trigger {
-		border-bottom: none;
-	}
-
-	.mobile-dock__menu-row:hover,
-	.mobile-dock__submenu-row:hover {
-		color: var(--primary);
-		padding-left: 0.65rem;
-	}
-
-	.mobile-dock__menu-row-main,
-	.mobile-dock__submenu-row {
-		min-width: 0;
+	.mobile-dock__menu
+		> .mobile-dock__accordion:last-child
+		.mobile-dock__accordion-trigger {
+		border-bottom: 0;
 	}
 
 	.mobile-dock__menu-row-main {
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
+		min-width: 0;
 	}
 
 	.mobile-dock__menu-row-main > svg,
@@ -523,7 +481,9 @@
 		display: grid;
 		grid-template-rows: 0fr;
 		opacity: 0;
-		transition: grid-template-rows 300ms var(--mobile-dock-motion), opacity 180ms ease;
+		transition:
+			grid-template-rows 300ms var(--mobile-dock-motion),
+			opacity 180ms ease;
 	}
 
 	.mobile-dock__accordion.is-open .mobile-dock__submenu {
@@ -539,17 +499,13 @@
 	.mobile-dock__submenu-row {
 		justify-content: flex-start;
 		min-height: 2.85rem;
-		padding-left: 1.55rem;
+		padding-left: 2.1rem;
 		font-size: 0.9rem;
 		font-weight: 500;
 		opacity: 0.78;
 	}
 
-	.mobile-dock__submenu-row:hover {
-		padding-left: 1.8rem;
-		opacity: 1;
-	}
-
+	/* ── 公告 / 目录 ── */
 	.mobile-dock__announcement {
 		border-bottom: 1px solid var(--line-divider);
 	}
@@ -564,7 +520,10 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		min-height: 3.6rem;
-		padding: 0.7rem 0.4rem;
+		padding: 0.7rem 0.5rem;
+		border-radius: calc(
+			var(--mobile-dock-radius) - var(--mobile-dock-inset) - 0.375rem
+		);
 		cursor: pointer;
 		list-style: none;
 		-webkit-tap-highlight-color: transparent;
@@ -625,7 +584,7 @@
 	}
 
 	.mobile-dock__announcement-content {
-		padding: 0 0.4rem 0.85rem;
+		padding: 0 0.5rem 0.85rem;
 		animation: mobile-dock-view-in 220ms ease-out;
 	}
 
@@ -647,65 +606,20 @@
 		text-decoration: none;
 	}
 
-	.mobile-dock__tag-list {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.55rem;
-	}
-
-	.mobile-dock__tag-row {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.3rem;
-		min-height: 3.6rem;
-		padding: 0.55rem 0.45rem;
-		border: 0;
-		border-radius: 0.9rem;
-		background: var(--btn-plain-bg-hover);
-		text-decoration: none;
-		color: inherit;
-		font-size: 0.8rem;
-		font-weight: 560;
-		transition: color 160ms ease, background-color 160ms ease;
-	}
-
-	.mobile-dock__tag-row span {
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.mobile-dock__tag-row:hover {
-		color: var(--primary);
-		background: var(--btn-plain-bg-active);
-	}
-
-	.mobile-dock__tag-row strong {
-		display: grid;
-		place-items: center;
-		min-width: 1.85rem;
-		height: 1.5rem;
-		padding: 0 0.38rem;
-		border-radius: var(--radius-full);
-		background: var(--btn-plain-bg-active);
-		font-size: 0.72rem;
-	}
-
 	.mobile-dock__toc {
-		max-height: calc(70dvh - 7.3rem);
-		padding: 0.65rem 0.8rem 0.9rem;
+		flex: 1;
+		min-height: 0;
+		padding: 0.65rem 0.5rem 0.75rem;
 	}
 
+	/* ── 音乐：歌单滚动，播放控制在底部常驻 ── */
 	.mobile-dock__playlist-cover {
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 2.65rem;
-		height: 2.65rem;
-		border-radius: 0.8rem;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 0.65rem;
 		background: var(--btn-plain-bg-hover);
 		overflow: hidden;
 		flex: 0 0 auto;
@@ -734,6 +648,10 @@
 		white-space: nowrap;
 	}
 
+	.mobile-dock__playlist-meta strong {
+		font-size: 0.82rem;
+	}
+
 	.mobile-dock__playlist-meta span {
 		font-size: 0.72rem;
 		opacity: 0.58;
@@ -741,9 +659,10 @@
 
 	.mobile-dock__playlist {
 		display: flex;
+		flex: 1;
 		flex-direction: column;
 		min-height: 4rem;
-		padding: 0.35rem 0.85rem 0.5rem;
+		padding: 0.25rem 0.375rem 0.5rem;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		-webkit-overflow-scrolling: touch;
@@ -756,25 +675,20 @@
 		gap: 0.65rem;
 		width: 100%;
 		min-height: 3.3rem;
-		padding: 0.45rem 0.3rem;
+		padding: 0.45rem 0.5rem;
+		border-radius: calc(
+			var(--mobile-dock-radius) - var(--mobile-dock-inset) - 0.375rem
+		);
 		text-align: left;
-		transition: color 160ms ease, padding 180ms ease;
+		transition:
+			color 160ms ease,
+			background-color 160ms ease;
 	}
 
 	.mobile-dock__playlist-item:hover,
 	.mobile-dock__playlist-item.is-active {
 		color: var(--primary);
-		padding-left: 0.55rem;
-	}
-
-	.mobile-dock__playlist-cover {
-		width: 2.25rem;
-		height: 2.25rem;
-		border-radius: 0.65rem;
-	}
-
-	.mobile-dock__playlist-meta strong {
-		font-size: 0.82rem;
+		background: var(--btn-plain-bg-hover);
 	}
 
 	.mobile-dock__playlist-eq {
@@ -802,11 +716,15 @@
 		animation: mobile-dock-eq 720ms ease-in-out infinite alternate;
 	}
 
-	.mobile-dock__playlist-item.is-playing .mobile-dock__playlist-eq i:nth-child(2) {
+	.mobile-dock__playlist-item.is-playing
+		.mobile-dock__playlist-eq
+		i:nth-child(2) {
 		animation-delay: -240ms;
 	}
 
-	.mobile-dock__playlist-item.is-playing .mobile-dock__playlist-eq i:nth-child(3) {
+	.mobile-dock__playlist-item.is-playing
+		.mobile-dock__playlist-eq
+		i:nth-child(3) {
 		animation-delay: -480ms;
 	}
 
@@ -819,7 +737,7 @@
 	}
 
 	.mobile-dock__transport {
-		padding: 0.5rem 0.9rem 0.65rem;
+		padding: 0.5rem 0.65rem 0.65rem;
 		border-top: 1px solid var(--line-divider);
 		flex: 0 0 auto;
 	}
@@ -851,7 +769,11 @@
 	.mobile-dock__progress::-webkit-slider-runnable-track {
 		height: 0.2rem;
 		border-radius: var(--radius-full);
-		background: linear-gradient(90deg, var(--primary) var(--mobile-dock-progress), var(--line-divider) var(--mobile-dock-progress));
+		background: linear-gradient(
+			90deg,
+			var(--primary) var(--mobile-dock-progress),
+			var(--line-divider) var(--mobile-dock-progress)
+		);
 	}
 
 	.mobile-dock__progress::-webkit-slider-thumb {
@@ -900,9 +822,16 @@
 		place-items: center;
 		width: 2.4rem;
 		height: 2.4rem;
+		border: 0;
 		border-radius: var(--radius-full);
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
 		font-size: 1.25rem;
-		transition: color 160ms ease, background-color 160ms ease;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			color 160ms ease,
+			background-color 160ms ease;
 	}
 
 	.mobile-dock__transport-buttons button.is-active {
@@ -918,59 +847,13 @@
 		font-size: 1.45rem;
 	}
 
-	.mobile-dock__toolbar {
-		display: flex;
-		align-items: stretch;
-		gap: 0.35rem;
-		min-height: 4.05rem;
-		padding: 0.3rem 0.55rem;
-		border-top: 1px solid var(--line-divider);
-		overflow-x: auto;
-		overflow-y: hidden;
-		overscroll-behavior-x: contain;
-		scrollbar-width: none;
-		flex: 0 0 auto;
-	}
-
-	.mobile-dock__toolbar::-webkit-scrollbar {
-		display: none;
-	}
-
-	.mobile-dock__toolbar button {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 0.2rem;
-		min-width: 3.45rem;
-		min-height: 3.25rem;
-		padding: 0.3rem 0.45rem;
-		border-radius: 1rem;
-		font-size: 1.2rem;
-		transition: color 160ms ease, background-color 160ms ease, transform 160ms ease;
-	}
-
-	.mobile-dock__toolbar button span {
-		max-width: 3.2rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 0.62rem;
-		font-weight: 600;
-	}
-
-	.mobile-dock__toolbar button.is-active {
-		color: var(--primary);
-		background: var(--btn-plain-bg-active);
-	}
-
-	.mobile-dock__context:focus-visible,
-	.mobile-dock__menu-toggle:focus-visible,
-	.mobile-dock__toolbar button:focus-visible,
+	.mobile-dock__pill-action:focus-visible,
+	.mobile-dock__gear:focus-visible,
+	.mobile-dock__fan-item:focus-visible,
+	.mobile-dock__close:focus-visible,
 	.mobile-dock__transport button:focus-visible,
 	.mobile-dock__menu-row:focus-visible,
 	.mobile-dock__submenu-row:focus-visible,
-	.mobile-dock__tag-row:focus-visible,
 	.mobile-dock__announcement summary:focus-visible,
 	.mobile-dock__playlist-item:focus-visible,
 	.mobile-dock__progress:focus-visible {
@@ -994,12 +877,6 @@
 		pointer-events: auto;
 	}
 
-	.mobile-dock__overlay.is-closing {
-		opacity: 0;
-		pointer-events: auto;
-		transition: opacity 220ms ease-in;
-	}
-
 	#navbar,
 	#top-row,
 	.floating-dock,
@@ -1013,34 +890,45 @@
 	   页脚背景随之延伸到屏幕底，不再在页脚后面留一段无主的空档 */
 
 	@keyframes mobile-dock-view-in {
-		0% { transform: translateY(0.2rem); opacity: 0; }
-		100% { transform: translateY(0); opacity: 1; }
-	}
-
-	@keyframes mobile-dock-lyric-marquee {
-		0%, 14% { transform: translate3d(0, 0, 0); }
-		72%, 100% { transform: translate3d(var(--mobile-dock-lyric-offset, 0), 0, 0); }
+		0% {
+			transform: translateY(0.2rem);
+			opacity: 0;
+		}
+		100% {
+			transform: translateY(0);
+			opacity: 1;
+		}
 	}
 
 	@keyframes mobile-dock-eq {
-		0% { height: 28%; }
-		100% { height: 100%; }
+		0% {
+			height: 28%;
+		}
+		100% {
+			height: 100%;
+		}
 	}
 }
 
 @media (max-width: 360px) {
-	.mobile-dock__bar {
-		min-height: 3.25rem;
+	.mobile-dock {
+		--mobile-dock-bar-h: 3.25rem;
+		--mobile-dock-fan-size: 2.25rem;
 	}
 
-	.mobile-dock__site-title,
-	.mobile-dock__view-title,
-	.mobile-dock__lyric-text {
+	.mobile-dock__pill-action {
+		padding-inline: 0.5rem;
+		font-size: 0.88rem;
+	}
+
+	.mobile-dock__site-title {
 		font-size: 0.9rem;
 	}
 
-	.mobile-dock__toolbar button {
-		min-width: 3.2rem;
+	.mobile-dock__gear {
+		width: 2.75rem;
+		height: 2.75rem;
+		font-size: 1.25rem;
 	}
 }
 
@@ -1059,10 +947,6 @@
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
-	}
-
-	.mobile-dock__lyric-text.is-marquee {
-		animation: none !important;
-		transform: none !important;
+		transition-delay: 0s !important;
 	}
 }
