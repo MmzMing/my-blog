@@ -163,7 +163,6 @@ const configJson = JSON.stringify({
 	postBaseUrl: url("/posts/"),
 	postPath: url("/posts/"),
 	locale,
-	expandMode: "click",
 	labels: {
 		notPlaying: i18n(I18nKey.musicNoPlaying),
 		nowPlaying: i18n(I18nKey.musicNowPlaying),
@@ -270,14 +269,9 @@ const initialPageKind =
 				<span class="di-compact__clock" data-di-clock></span>
 			</div>
 
-			<!-- 音乐面：封面（无封面回退唱歌脸） · 正在播放 · 波形 -->
+			<!-- 音乐面：封面 · 正在播放 · 波形（没有封面就没有封面位，不找别的东西顶替） -->
 			<div class="di-compact__face di-compact__face--music">
 				<img class="di-compact__cover" data-di-cover alt="" />
-				<svg class="di-sing" data-di-sing viewBox="24 8 72 30" aria-hidden="true">
-					<path class="di-sing__eye" d="M34 23q8-10 16 0"></path>
-					<path class="di-sing__eye" d="M70 23q8-10 16 0"></path>
-					<ellipse class="di-sing__mouth" cx="60" cy="31" rx="8" ry="6"></ellipse>
-				</svg>
 
 				<!-- 外层只做裁切：歌名放不下时内层整体左滑，把后半段带出来 -->
 				<span class="di-compact__lyric" data-di-lyric><span class="di-compact__lyric-inner" data-di-lyric-inner></span></span>
@@ -297,13 +291,6 @@ const initialPageKind =
 				</button>
 			</div>
 
-			<!-- 侧边球形态：标题 / 歌名打字机（只在侧边收起态显示） -->
-			<span class="di-ball__title" data-di-ball-title-wrap aria-hidden="true">
-				<span class="di-ball__title-inner" data-di-ball-title></span>
-			</span>
-			<span class="di-ball__song" data-di-ball-song-wrap aria-hidden="true">
-				<span class="di-ball__song-inner" data-di-ball-song></span>
-			</span>
 		</div>
 
 			<!-- 展开态：左右布局——左侧站点导航菜单（悬停带二级的项展开子列表），右侧功能按钮 + 搜索 -->
@@ -597,22 +584,6 @@ const initialPageKind =
 									</button>
 								</div>
 							</div>
-
-							<div class="di-setting-card di-setting-card--wide">
-								<span class="di-setting-card__icon" aria-hidden="true">
-									<Icon name="material-symbols:ads-click-rounded" is:inline></Icon>
-								</span>
-								<span class="di-setting-card__title">{i18n(I18nKey.islandExpandMode)}</span>
-								<div class="di-settings__segment di-settings__segment--mode" role="group" aria-label={i18n(I18nKey.islandExpandMode)}>
-									<span class="di-settings__segment-thumb" aria-hidden="true"></span>
-									<button type="button" class="di-settings__segment-btn" data-di-action="mode-click" title={i18n(I18nKey.islandModeClick)}>
-										<span>{i18n(I18nKey.islandModeClick)}</span>
-									</button>
-									<button type="button" class="di-settings__segment-btn" data-di-action="mode-hover" title={i18n(I18nKey.islandModeHover)}>
-										<span>{i18n(I18nKey.islandModeHover)}</span>
-									</button>
-								</div>
-							</div>
 						</div>
 
 						<!-- 公告：每条一张圆角卡片，点击展开正文 -->
@@ -647,6 +618,23 @@ const initialPageKind =
 					</section>
 			</div>
 		</div>
+	</div>
+
+	<!-- 阶梯小层：文章页把「返回」滚出视野后，从岛离屏一侧伸出两只独立的脚，
+	     左「返回」右「分类」，各自按内容定宽、中间留缝。
+	     位置 / 宽度 / 深度 / 透明度由控制器逐帧写入；收起时 inert，键盘也点不到。 -->
+	<div class="di-foot di-foot--back" data-di-foot="back" aria-hidden="true" inert>
+		<a class="di-foot__link" data-di-foot-back data-di-no-drag href={url("/archive/")}>
+			<svg class="di-foot__icon" viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"></path>
+			</svg>
+			<span class="di-foot__label">{i18n(I18nKey.postNavBack)}</span>
+		</a>
+	</div>
+	<div class="di-foot di-foot--cat" data-di-foot="cat" aria-hidden="true" inert>
+		<a class="di-foot__link di-foot__link--cat" data-di-foot-cat-link data-di-no-drag href={url("/archive/")}>
+			<span class="di-foot__category" data-di-foot-category></span>
+		</a>
 	</div>
 </div>
 

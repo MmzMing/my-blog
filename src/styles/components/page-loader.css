@@ -223,7 +223,7 @@
 
 /* 加载页盖着 / 眼睛飞行途中先藏起岛上的小形象，落位那一刻再显形，
    否则终点会提前站着一个「已经就位」的小脸。
-   多一层 .di-compact__face--page 是为了压过侧边球形态的 .di-pet 显隐规则 */
+   多一层 .di-compact__face--page 把规则限定在页面面里的小形象上（横向 / 竖向长条共用同一个节点） */
 html.is-page-loading .dynamic-island .di-compact__face--page .di-pet {
 	opacity: 0;
 }

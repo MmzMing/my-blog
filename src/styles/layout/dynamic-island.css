@@ -7,24 +7,36 @@
 
 .dynamic-island {
 	--di-peak: 0;
-	/* 深色玻璃（默认）：基色压到 #161616、接近实色，避免模糊层把感知亮度抬高 */
-	--di-text: #fff;
-	--di-text-dim: rgb(255 255 255 / 66%);
-	--di-surface: rgb(22 22 22 / 90%);
-	--di-surface-solid: rgb(28 28 28 / 96%);
+	/* 深色玻璃（默认）：取值挂在站点自己的暗色灰阶上（variables.styl 的 :root.dark），
+	   不另带一套色板——正文 #dadada、次级 #b3b3b3、chrome 面 #161616；
+	   悬停面 / 激活面用前景色混出来，落在 #212121 / #282828 附近，和页面其它表面同一层级。
+	   光泽只留很淡的顶部受光：深色页面上靠描边高光与略高于页面的表面把玻璃托出来，
+	   白色高光叠多了会发灰发塑料 */
+	--di-text: var(--deep-text);
+	--di-text-dim: var(--title-active);
+	--di-surface: color-mix(in srgb, var(--float-panel-bg) 90%, transparent);
+	--di-surface-solid: color-mix(in srgb, var(--deep-text) 5%, var(--float-panel-bg));
 	--di-line: rgb(0 0 0 / 27%);
-	--di-hover: rgb(255 255 255 / 12%);
-	--di-active: rgb(255 255 255 / 20%);
-	--di-accent: #d6d6d6;
-	--di-on-accent: #10131a;
-	--di-tint-a: rgb(255 255 255 / 9%);
+	--di-hover: color-mix(in srgb, var(--deep-text) 6%, transparent);
+	--di-active: color-mix(in srgb, var(--deep-text) 9.5%, transparent);
+	--di-accent: var(--primary);
+	--di-on-accent: var(--page-bg);
+	/* 阶梯小层的悬停高亮：主题里没有青色，单独给一支（暗色亮、浅色压深） */
+	--di-cyan: #22d3ee;
+	--di-tint-a: rgb(255 255 255 / 4%);
 	--di-tint-b: rgb(255 255 255 / 0%);
-	--di-rim-a: rgb(255 255 255 / 42%);
-	--di-rim-b: rgb(255 255 255 / 10%);
-	--di-outline: rgb(0 0 0 / 27%);
-	--di-shadow: rgb(0 0 0 / 16%);
-	--di-float-shadow: rgb(0 0 0 / 26%);
-	--di-flow: rgb(255 255 255 / 45%);
+	--di-rim-a: rgb(255 255 255 / 18%);
+	--di-rim-b: rgb(255 255 255 / 7%);
+	--di-outline: rgb(0 0 0 / 45%);
+	--di-shadow: rgb(0 0 0 / 50%);
+	--di-float-shadow: rgb(0 0 0 / 55%);
+	--di-flow: rgb(255 255 255 / 24%);
+	/* 玻璃纵向光泽（顶 / 底）与落影的粗细、柔度、下移量：暗色下高光压淡，落影放大放软 */
+	--di-gloss-top: rgb(255 255 255 / 4%);
+	--di-gloss-bottom: rgb(255 255 255 / 2%);
+	--di-shadow-spread: 16px;
+	--di-shadow-blur: 6px;
+	--di-shadow-y: 2px;
 	position: fixed;
 	inset: 0;
 	/* 高于 #top-row(1000)/model-message(1001)，低于搜索与弹窗(9998+) */
@@ -52,6 +64,7 @@
 	/* 强调色跟随站点黑白灰阶：热力图、公告标签、播放键都走中性色，不再用蓝色 */
 	--di-accent: #2b2b2b;
 	--di-on-accent: #fff;
+	--di-cyan: #0e7490;
 	--di-tint-a: rgb(255 255 255 / 72%);
 	--di-tint-b: rgb(255 255 255 / 0%);
 	--di-rim-a: rgb(255 255 255 / 96%);
@@ -60,6 +73,12 @@
 	--di-shadow: rgb(0 0 0 / 12%);
 	--di-float-shadow: rgb(0 0 0 / 7%);
 	--di-flow: rgb(90 110 140 / 42%);
+	/* 光泽与落影参数：浅色沿用引入变量前的取值 */
+	--di-gloss-top: rgb(255 255 255 / 10%);
+	--di-gloss-bottom: rgb(255 255 255 / 4%);
+	--di-shadow-spread: 12px;
+	--di-shadow-blur: 3px;
+	--di-shadow-y: 1.5px;
 }
 
 /* 仅桌面端启用；窄屏保留既有 MobileDock 导航。
@@ -98,12 +117,12 @@
 	background: var(--di-surface);
 }
 
-/* 纵向光泽：顶部 26→0、底部 10，对应 wisland _paint_glass 第二层渐变 */
+/* 纵向光泽：顶部受光、底部微反，对应 wisland _paint_glass 第二层渐变；两端颜色随主题 */
 .di-glass::after {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(to bottom, rgb(255 255 255 / 10%) 0%, transparent 50%, rgb(255 255 255 / 4%) 100%);
+	background: linear-gradient(to bottom, var(--di-gloss-top) 0%, transparent 50%, var(--di-gloss-bottom) 100%);
 	pointer-events: none;
 }
 
@@ -112,9 +131,9 @@
 .di-shadow-path {
 	fill: none;
 	stroke: var(--di-shadow);
-	stroke-width: 12px;
-	transform: translateY(1.5px);
-	filter: blur(3px);
+	stroke-width: var(--di-shadow-spread);
+	transform: translateY(var(--di-shadow-y));
+	filter: blur(var(--di-shadow-blur));
 }
 .di-outline-path { stroke: var(--di-outline); stroke-width: 1.6px; }
 
@@ -136,6 +155,83 @@
 	overflow: hidden;
 }
 
+/* ---------------------------------------------------------- 阶梯小层 */
+/* 文章页把「返回」滚出视野后，从岛离屏的一侧伸出两只独立的脚：左「返回」右「分类」。
+   形状由控制器并进玻璃轮廓（交接处是内凹圆角、两脚之间留缝），这里只放内容：
+   位置 / 宽度 / 深度 / 透明度逐帧写入，宽度按内容量、不再撑满整条岛。 */
+.di-foot {
+	position: absolute;
+	display: flex;
+	box-sizing: border-box;
+	align-items: center;
+	justify-content: center;
+	height: 0;
+	/* 沿长条方向留出内边距，另一轴交给 36px 的脚深 */
+	padding: 0 12px;
+	overflow: hidden;
+	opacity: 0;
+	border-radius: 0 0 14px 14px;
+	pointer-events: none;
+	white-space: nowrap;
+}
+/* 贴下边时小层在岛上方，圆角换到上沿 */
+.dynamic-island[data-di-nav-bottom="true"] .di-foot { border-radius: 14px 14px 0 0; }
+/* 贴左 / 右边时是竖条，圆角落在远端 */
+.dynamic-island[data-edge="left"] .di-foot { border-radius: 0 14px 14px 0; }
+.dynamic-island[data-edge="right"] .di-foot { border-radius: 14px 0 0 14px; }
+.dynamic-island[data-di-foot-open="true"] .di-foot { pointer-events: auto; }
+
+/* 左「返回」：整只脚都是入口，只换青色、不加底色 */
+.di-foot__link {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	width: 100%;
+	height: 100%;
+	color: var(--di-text-dim);
+	text-decoration: none;
+	transform: translateY(calc((1 - var(--di-foot-in, 1)) * 4px));
+	transition: color 0.18s ease-out;
+}
+.di-foot__link:hover,
+.di-foot__link:focus-visible {
+	color: var(--di-cyan);
+	outline: none;
+}
+.di-foot__icon {
+	width: 13px;
+	height: 13px;
+	flex: 0 0 13px;
+	fill: currentColor;
+}
+.di-foot__label { font-size: 10.5px; font-weight: 600; }
+/* 右「分类」：整只脚也是链接，点了直接进对应分类的归档 */
+.di-foot__link--cat { color: var(--di-text); }
+.di-foot__category {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	/* 跟随所在链接的颜色：悬停时和左侧「返回」一起转青 */
+	color: inherit;
+	transform: translateY(calc((1 - var(--di-foot-in, 1)) * 4px));
+}
+
+/* 贴左 / 右边：两只脚竖着叠，脚内文字竖排，箭头跟着阅读方向转 */
+.dynamic-island[data-di-orient="v"] .di-foot { padding: 12px 0; }
+.dynamic-island[data-di-orient="v"] .di-foot__link {
+	flex-direction: column;
+	transform: translateX(calc((1 - var(--di-foot-in, 1)) * 4px));
+}
+.dynamic-island[data-di-orient="v"] .di-foot__icon { transform: rotate(90deg); }
+.dynamic-island[data-di-orient="v"] .di-foot__label { writing-mode: vertical-rl; }
+.dynamic-island[data-di-orient="v"] .di-foot__category {
+	writing-mode: vertical-rl;
+	transform: translateX(calc((1 - var(--di-foot-in, 1)) * 4px));
+}
+
 .di-compact,
 .di-expanded {
 	position: absolute;
@@ -148,12 +244,10 @@
 .di-compact { opacity: 0; pointer-events: none; }
 .di-expanded { pointer-events: none; }
 
-/* 收起态：两个「面」叠在同一位置，切换时做 3D 翻转。
-   页面面 = 页面信息 · 小形象 · 时间；音乐面 = 唱歌脸 · 正在播放 · 波形。
-   每个面内部是 1fr auto 1fr 三列网格，中间块永远落在胶囊正中 */
+/* 收起态：两个「面」叠在同一位置，切换时模糊淡换。
+   页面面 = 页面信息 · 小形象 · 时间；音乐面 = 封面 · 正在播放 · 波形。
+   页面面内部是 1fr auto 1fr 三列网格，中间块永远落在胶囊正中 */
 .di-compact {
-	/* 已经是 absolute + inset:0 的定位层，这里只补 3D 视角，别改 position */
-	perspective: 700px;
 	white-space: nowrap;
 }
 .di-compact__face {
@@ -165,25 +259,31 @@
 	column-gap: 8px;
 	padding: 0 13px;
 	transform-origin: center;
-	backface-visibility: hidden;
+	/* 朝向切换：旧面模糊淡出、新面去模糊淡入，并带一点同方向的位移，文字不会硬切 */
 	transition:
-		transform 0.55s cubic-bezier(0.32, 0.72, 0.29, 1),
-		opacity 0.3s ease;
+		opacity 0.3s ease,
+		filter 0.3s ease,
+		transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* 音乐面藏在后面：淡出 + 模糊 + 下沉一点，翻开时反向回来。
+   用 flex 而不是网格：没有封面时歌名直接排到最前，前面不留空位 */
 .di-compact__face--music {
-	grid-template-columns: auto 1fr auto;
-	transform: rotateX(-180deg);
+	display: flex;
 	opacity: 0;
+	filter: blur(6px);
+	transform: translateY(6px);
 	pointer-events: none;
 }
 .dynamic-island[data-di-face="music"] .di-compact__face--page {
-	transform: rotateX(180deg);
 	opacity: 0;
+	filter: blur(6px);
+	transform: translateY(-6px);
 	pointer-events: none;
 }
 .dynamic-island[data-di-face="music"] .di-compact__face--music {
-	transform: rotateX(0);
 	opacity: 1;
+	filter: blur(0);
+	transform: none;
 	pointer-events: auto;
 }
 
@@ -261,12 +361,10 @@
 	height: 44px;
 }
 
-/* 封面：占据唱歌脸的网格位，切歌时由控制器写 src；无封面回退唱歌脸 */
+/* 封面：切歌时由控制器写 src；没有封面就不显示，也不占位 */
 .di-compact__cover {
 	display: none;
-	grid-column: 1;
-	grid-row: 1;
-	justify-self: start;
+	flex: 0 0 auto;
 	width: 28px;
 	height: 28px;
 	border-radius: 9px;
@@ -274,38 +372,10 @@
 	background: color-mix(in oklab, var(--di-text) 12%, transparent);
 }
 .di-compact__cover.is-on { display: block; }
-.di-compact__cover.is-on + .di-sing { display: none; }
-
-/* 唱歌脸：闭眼 + 张嘴，嘴型随节奏开合 */
-.di-sing {
-	grid-column: 1;
-	grid-row: 1;
-	justify-self: start;
-	width: 62px;
-	height: 25px;
-	overflow: visible;
-}
-.di-sing__eye {
-	fill: none;
-	stroke: var(--di-text);
-	stroke-width: 3;
-	stroke-linecap: round;
-}
-.di-sing__mouth {
-	fill: var(--di-text);
-	transform-box: fill-box;
-	transform-origin: center;
-	animation: di-sing 1.6s ease-in-out infinite;
-}
-@keyframes di-sing {
-	0%, 100% { transform: scaleY(0.68) scaleX(0.94); }
-	45% { transform: scaleY(1.08) scaleX(1.04); }
-}
 
 /* 音乐面文字：正在播放 + 歌名 */
 .di-compact__lyric {
-	grid-column: 2;
-	grid-row: 1;
+	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -334,9 +404,8 @@
 	92%, 100% { transform: translateX(0); }
 }
 
-/* 量音乐面自然宽度：三列都按内容撑开、本体按内容定宽，量完立刻还原 */
+/* 量音乐面自然宽度：本体按内容定宽，各项随之占满自己的内容宽度，量完立刻还原 */
 .di-compact__face--music.is-measuring {
-	grid-template-columns: max-content max-content max-content;
 	width: max-content;
 }
 
@@ -355,9 +424,7 @@
 /* 波形：音乐面右下角，同时是播放 / 暂停按钮 */
 .di-compact__bars {
 	display: flex;
-	grid-column: 3;
-	grid-row: 1;
-	justify-self: end;
+	flex: 0 0 auto;
 	align-items: center;
 	gap: 2.5px;
 	height: 20px;
@@ -382,139 +449,126 @@
 	will-change: transform;
 }
 
-/* ---------------------------------------------------------- 侧边球形态 */
-/* 贴边收起时不再是长胶囊：大圆球内轮播 标题 / 歌名 / 表情 / 时间 */
-.dynamic-island[data-edge="left"] .di-compact__face,
-.dynamic-island[data-edge="right"] .di-compact__face {
-	display: block;
-	padding: 0;
-	transform: none;
-	opacity: 1;
-	backface-visibility: visible;
+/* ---------------------------------------------------------- 侧边竖条形态 */
+/* 贴左 / 右边收起时不是另一种形态：同一条长条竖过来，内容顺序与横向一致
+   （页面名 → 小形象 → 时间），只是沿竖条方向排布，由根节点 data-di-orient 驱动。
+   文字用竖排：汉字直立，数字与拉丁字母顺时针躺倒，是竖排文字的常规排法；
+   小形象与图标保持直立，不跟着文字转。 */
+.dynamic-island[data-di-orient="v"] .di-compact__face {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+	row-gap: 8px;
+	padding: 13px 0;
 }
-.dynamic-island[data-edge="left"] .di-compact__face--page,
-.dynamic-island[data-edge="right"] .di-compact__face--page { pointer-events: auto; }
-.dynamic-island[data-edge="left"] .di-compact__face--music,
-.dynamic-island[data-edge="right"] .di-compact__face--music { pointer-events: none; }
+.dynamic-island[data-di-orient="v"] .di-compact__page {
+	grid-column: 1;
+	grid-row: 1;
+	justify-self: center;
+	align-self: start;
+	min-width: 0;
+	min-height: 0;
+	max-width: none;
+	max-height: 100%;
+	writing-mode: vertical-rl;
+}
+.dynamic-island[data-di-orient="v"] .di-compact__page-label { min-height: 0; }
+.dynamic-island[data-di-orient="v"] .di-pet {
+	grid-column: 1;
+	grid-row: 2;
+	justify-self: center;
+}
+.dynamic-island[data-di-orient="v"] .di-compact__clock {
+	grid-column: 1;
+	grid-row: 3;
+	justify-self: center;
+	align-self: end;
+	writing-mode: vertical-rl;
+}
 
+/* 文章页（竖向）：小形象排最上，标题精确居中，时间贴底 */
+.dynamic-island[data-di-orient="v"][data-di-page-kind="post"] .di-pet {
+	grid-row: 1;
+	align-self: start;
+}
+.dynamic-island[data-di-orient="v"][data-di-page-kind="post"] .di-compact__page {
+	grid-row: 2;
+	align-self: center;
+}
+.dynamic-island[data-di-orient="v"][data-di-page-kind="post"] .di-compact__clock {
+	grid-row: 3;
+}
 
-/* 水平胶囊里的页面标题在球内隐藏，改用独立的三字打字机标题 */
-.dynamic-island[data-edge="left"] .di-compact__page,
-.dynamic-island[data-edge="right"] .di-compact__page { display: none; }
+/* 首页（竖向）：单行居中；条宽只有 44px，小形象按条宽缩小，仍保持直立 */
+.dynamic-island[data-di-orient="v"][data-di-page-kind="home"] .di-compact__face--page {
+	grid-template-rows: minmax(0, 1fr);
+}
+.dynamic-island[data-di-orient="v"][data-di-page-kind="home"] .di-pet {
+	grid-row: 1;
+	align-self: center;
+	width: 96px;
+	height: 38px;
+}
 
-/* 表情 / 时间视图：球心居中并放大 */
-.dynamic-island[data-edge="left"] .di-pet,
-.dynamic-island[data-edge="right"] .di-pet {
-	position: absolute;
+/* 音乐面（竖向）：封面 → 歌名 → 波形，从上往下排。波形条改成横线，起伏仍是沿条宽方向的伸缩 */
+.dynamic-island[data-di-orient="v"] .di-compact__face--music {
+	flex-direction: column;
+}
+.dynamic-island[data-di-orient="v"] .di-compact__lyric {
+	flex: 1 1 auto;
+	/* 竖排文字的行从块的右侧起排，块若撑满条宽文字会贴边；交给交叉轴居中后
+	   块按内容收窄，文字才落在条的中轴上 */
+	min-height: 0;
+	writing-mode: vertical-rl;
+}
+.dynamic-island[data-di-orient="v"] .di-compact__lyric.is-scrolling .di-compact__lyric-inner {
+	animation-name: di-lyric-marquee-v;
+}
+@keyframes di-lyric-marquee-v {
+	0%, 14% { transform: translateY(0); }
+	46%, 64% { transform: translateY(var(--di-lyric-shift, 0px)); }
+	92%, 100% { transform: translateY(0); }
+}
+.dynamic-island[data-di-orient="v"] .di-compact__bars {
+	flex-direction: column;
+	width: 20px;
+	height: auto;
+}
+.dynamic-island[data-di-orient="v"] .di-compact__bar {
+	width: 16px;
+	height: 3px;
+	transform: scaleX(var(--di-bar, 0.3));
+}
+
+/* 两面的位移方向跟着长条走：横向上下错开，竖向左右错开（都沿长条自身的轴） */
+.dynamic-island[data-di-orient="v"] .di-compact__face--music { transform: translateX(6px); }
+.dynamic-island[data-di-orient="v"][data-di-face="music"] .di-compact__face--page { transform: translateX(-6px); }
+.dynamic-island[data-di-orient="v"][data-di-face="music"] .di-compact__face--music { transform: none; }
+
+/* ---------------------------------------------------------- 横竖转场 */
+/* 从上 / 下边拖到左 / 右边（或反过来）时，本体在两种长条之间变形。转场期间收起内容
+   不跟着本体伸缩，而是按目标尺寸固定、居中在本体里，超出本体的部分被裁掉：
+   旧方向的文字被收拢的液滴吞回去，新方向的文字随液滴拉长长出来。
+   尺寸与透明度由控制器逐帧写入（--di-face-w/h、--di-turn-alpha）。 */
+.dynamic-island.is-turning .di-compact__face {
+	inset: auto;
 	left: 50%;
 	top: 50%;
-	width: 88px;
-	height: 36px;
-	transform: translate(-50%, -50%);
-	opacity: 0;
-	transition: opacity 0.25s ease;
+	width: var(--di-face-w);
+	height: var(--di-face-h);
+	margin-left: calc(var(--di-face-w) / -2);
+	margin-top: calc(var(--di-face-h) / -2);
 }
-.dynamic-island[data-edge="left"] .di-compact__clock,
-.dynamic-island[data-edge="right"] .di-compact__clock {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	display: block;
-	transform: translate(-50%, -50%);
-	justify-self: auto;
-	font-size: 18px;
-	font-weight: 700;
-	opacity: 0;
-	transition: opacity 0.25s ease;
+/* 小形象始终留在中心、不参与淡换；文字、图标、封面在换向前淡出、换向后淡入 */
+.dynamic-island.is-turning .di-compact__face > :not(.di-pet) {
+	opacity: var(--di-turn-alpha, 1);
 }
 
-/* 标题 / 歌名：三字一组的打字机视图 */
-.di-ball__title,
-.di-ball__song {
-	position: absolute;
-	inset: 0;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	padding: 0 8px;
-	overflow: hidden;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.25s ease;
-}
-.di-ball__title-inner {
-	display: inline-block;
-	font-size: 16px;
-	font-weight: 700;
-	color: var(--di-text);
-	white-space: nowrap;
-}
-.di-ball__song-inner {
-	display: inline-block;
-	font-size: 14px;
-	font-weight: 600;
-	color: var(--di-text);
-	white-space: nowrap;
-}
-.dynamic-island[data-edge="left"] .di-ball__title,
-.dynamic-island[data-edge="right"] .di-ball__title,
-.dynamic-island[data-edge="left"] .di-ball__song,
-.dynamic-island[data-edge="right"] .di-ball__song { display: flex; }
-
-/* 按 data-di-ball-view 只显示当前轮播项 */
-.dynamic-island[data-edge="left"][data-di-ball-view="title"] .di-ball__title,
-.dynamic-island[data-edge="right"][data-di-ball-view="title"] .di-ball__title,
-.dynamic-island[data-edge="left"][data-di-ball-view="pet"] .di-pet,
-.dynamic-island[data-edge="right"][data-di-ball-view="pet"] .di-pet,
-.dynamic-island[data-edge="left"][data-di-ball-view="time"] .di-compact__clock,
-.dynamic-island[data-edge="right"][data-di-ball-view="time"] .di-compact__clock,
-.dynamic-island[data-edge="left"][data-di-ball-view="song"] .di-ball__song,
-.dynamic-island[data-edge="right"][data-di-ball-view="song"] .di-ball__song {
-	opacity: 1;
-}
-
-/* 球内只保留播放波形，封面 / 唱歌脸 / 歌词让位给球内轮播 */
-.dynamic-island[data-edge="left"] .di-compact__cover,
-.dynamic-island[data-edge="right"] .di-compact__cover,
-.dynamic-island[data-edge="left"] .di-sing,
-.dynamic-island[data-edge="right"] .di-sing,
-.dynamic-island[data-edge="left"] .di-compact__lyric,
-.dynamic-island[data-edge="right"] .di-compact__lyric { display: none; }
-.dynamic-island[data-edge="left"] .di-compact__bars,
-.dynamic-island[data-edge="right"] .di-compact__bars {
-	position: absolute;
-	right: 10px;
-	bottom: 9px;
-	grid-column: auto;
-	grid-row: auto;
-	justify-self: auto;
-	opacity: 0;
-	pointer-events: none;
-	/* 播放格切走时立即隐藏：播放态的位置规则同时移除，
-	   若保留 opacity 过渡，波形会先跳回右下角再淡出 */
-	transition: none;
-}
-/* 只有播放符号那一格显示波形，其他视图不再挂右下角的小波形 */
-.dynamic-island[data-edge="left"][data-di-playing="true"][data-di-ball-view="play"] .di-compact__bars,
-.dynamic-island[data-edge="right"][data-di-playing="true"][data-di-ball-view="play"] .di-compact__bars {
-	opacity: 1;
-	pointer-events: auto;
-}
-/* 播放时表情格替换成居中的播放符号（波形） */
-.dynamic-island[data-edge="left"][data-di-ball-view="play"] .di-compact__bars,
-.dynamic-island[data-edge="right"][data-di-ball-view="play"] .di-compact__bars {
-	left: 50%;
-	top: 50%;
-	right: auto;
-	bottom: auto;
-	height: 32px;
-	gap: 4px;
-	transform: translate(-50%, -50%);
-}
-.dynamic-island[data-edge="left"][data-di-ball-view="play"] .di-compact__bar,
-.dynamic-island[data-edge="right"][data-di-ball-view="play"] .di-compact__bar {
-	width: 4px;
-	height: 26px;
+/* 量音乐面自然长度（控制器在切歌瞬间读尺寸）：顺着长条方向量，横向量宽、竖向量高。
+   选择器带上根类名是为了压过上面转场里的固定尺寸 */
+.dynamic-island .di-compact__face--music.is-measuring { width: max-content; }
+.dynamic-island[data-di-orient="v"] .di-compact__face--music.is-measuring {
+	width: auto;
+	height: max-content;
 }
 
 /* ---------------------------------------------------------- 展开态 */
@@ -1559,7 +1613,6 @@
 	border-radius: var(--radius-large);
 	background: var(--di-hover);
 }
-.di-setting-card--wide { grid-column: 1 / -1; }
 .dynamic-island[data-edge="left"] .di-settings__grid,
 .dynamic-island[data-edge="right"] .di-settings__grid {
 	grid-template-columns: 1fr;
@@ -1634,9 +1687,6 @@
 /* 主题段三格：滑块位置由根节点 data-di-theme（light/dark/system）驱动 */
 .dynamic-island[data-di-theme="dark"] .di-settings__segment--theme .di-settings__segment-thumb { --di-seg-index: 1; }
 .dynamic-island[data-di-theme="system"] .di-settings__segment--theme .di-settings__segment-thumb { --di-seg-index: 2; }
-/* 展开方式段两格：按钮顺序为点击 / 悬停，由 data-di-expand-mode 驱动 */
-.di-settings__segment--mode .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
-.dynamic-island[data-di-expand-mode="hover"] .di-settings__segment--mode .di-settings__segment-thumb { --di-seg-index: 1; }
 /* 音乐盒子段两格：由 data-di-music-box（true/false）驱动 */
 .di-settings__segment--music-box .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
 .dynamic-island[data-di-music-box="false"] .di-settings__segment--music-box .di-settings__segment-thumb { --di-seg-index: 1; }
@@ -1718,7 +1768,12 @@
 	grid-template-rows: 0fr;
 	transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.di-notice[data-open] .di-notice__body { grid-template-rows: 1fr; }
+/* 展开时正文晚 70ms 起步：岛高由弹簧同步长上去，起步比这条缓动慢，
+   不让一让正文会先一步探出岛底、闪一下滚动条。收起时岛只会比正文高，不用等 */
+.di-notice[data-open] .di-notice__body {
+	grid-template-rows: 1fr;
+	transition-delay: 70ms;
+}
 .di-notice__body-inner { min-height: 0; overflow: hidden; }
 .di-notice__content {
 	margin: 0;
@@ -1753,6 +1808,7 @@
 	.di-panel,
 	.di-profile__social,
 	.di-links__card,
+	.di-compact__face,
 	.di-compact__bar,
 	.di-music__viz-bar,
 	.di-settings__segment-thumb,
@@ -1763,6 +1819,7 @@
 	.di-notice__body,
 	.di-notice__chevron,
 	.di-nav__menu-icon-float { transition-duration: 0.01ms !important; }
+	.di-notice[data-open] .di-notice__body { transition-delay: 0ms !important; }
 	/* 歌名滑动是纯循环装饰：降低动态偏好下直接停在开头，靠省略号提示截断 */
 	.di-compact__lyric.is-scrolling .di-compact__lyric-inner {
 		display: inline;

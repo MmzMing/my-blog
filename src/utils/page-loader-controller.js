@@ -285,7 +285,7 @@ function measureIslandPet(documentRef) {
 	}
 
 	if (hasBox) return rect;
-	// 侧边球形态下小形象可能被隐藏，退回到胶囊本体
+	// 小形象量不到盒子时（极窄窗口等），退回到胶囊本体
 	const body = island.querySelector("[data-di-content]");
 	const bodyRect = body?.getBoundingClientRect();
 	return bodyRect && bodyRect.width >= 24 ? bodyRect : null;

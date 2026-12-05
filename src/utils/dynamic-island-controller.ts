@@ -2,9 +2,11 @@
  * 灵动岛运行时控制器：把 wisland 的几何 / 弹簧 / 交互模型搬到浏览器。
  *
  * - 收起态：贴四边之一，贴边侧用 fillet 与屏幕边缘连成一体，常态圆角呼吸 + 边缘流光；
- * - 悬停 / 点击：展开为导航面板，标签宽度由弹簧驱动（选中项展开文字，其余仅图标）；
+ *   贴左 / 右边是同一条长条竖过来，内容顺序不变、只是改为竖排；
+ * - 点击：展开为导航面板，标签宽度由弹簧驱动（选中项展开文字，其余仅图标）；
  * - 拖拽：跟随指针、按速度变泪滴，液桥拉伸超过阈值断开并留下缩回水滴；松手吸附最近边；
- * - 音乐：从 __fireflyMusic.getPeak() 取能量，驱动收起态波形形变与律动条。
+ * - 音乐：从 __fireflyMusic.getPeak() 取能量，驱动收起态波形形变与律动条；
+ *   收起态停在顶部显示歌名，往下翻后换成当前位置对应的标题（模糊淡换）。
  *
  * 只绑在持久化节点上（Swup 容器外），一次安装全程有效，destroy 清理全部监听与计时器。
  */
@@ -29,7 +31,9 @@ import {
 	polyPathD,
 	type Radii,
 	type Rect,
+	SPRING,
 	Spring,
+	type SpringTuning,
 	smooth,
 	unitedNeckPoints,
 } from "@/utils/island-physics";
@@ -86,7 +90,6 @@ export interface IslandConfig {
 	postBaseUrl: string;
 	postPath: string;
 	locale: string;
-	expandMode: "hover" | "click";
 	labels: {
 		notPlaying: string;
 		nowPlaying: string;
@@ -103,13 +106,15 @@ const NECK_LIFT = 3;
 /** 亚像素级才算贴住。attachedOutlinePoints 假定本体压在边线上，还留着缝时走液桥轮廓，
     否则最后几像素里轮廓会被提前画到贴边位置，跨过阈值时整块竖直跳一下 */
 const DOCK_GAP = 0.5;
-/* 收起态三种形态：首页只有小形象；其它页「页面名 · 眼睛 · 时间」；
-   文章页要放下标题，再放宽一档 */
+/* 收起态：首页只有小形象；一般页「页面名 · 眼睛 · 时间」；
+   文章页标题居中显示（眼睛在左、时间在右），要放下标题就再宽一档 */
 const COLLAPSED_W_HOME = 176;
 const COLLAPSED_W_IDLE = 248;
 const COLLAPSED_W_POST = 384;
-/* 贴左 / 右边时收起态是大圆球，球内轮播标题 / 歌名 / 表情 / 时间 */
-const COLLAPSED_SIDE_SIZE = 96;
+/* 贴左 / 右边不再换一种形态：同一条长条竖过来（宽高互换），沿长条方向的内容与横向一致。
+   横竖互换时收起内容有一段转场：旧方向的文字先淡出，排版换向后再淡入。 */
+const TURN_FADE_OUT_MS = 70;
+const TURN_FADE_IN_MS = 240;
 /* 音乐面不再固定 440：宽度跟着「封面 + 歌名 + 波形」的实际内容走，
    放不下才涨到上限；仍放不下就由歌名整体左滑把后半段带出来。 */
 const COLLAPSED_W_MEDIA_MIN = 132;
@@ -135,7 +140,6 @@ const EXPANDED_CHROME_H = 78;
 /* 侧边竖排时导航与按钮在面板两侧，只占上下内边距，不再占一整行 */
 const EXPANDED_SIDE_CHROME_H = 24;
 const EDGE_MARGIN = 6;
-const HOVER_EXPAND_MS = 200;
 /** 菜单项悬停切换面板的等待时间：避开菜单重排造成的 pointerover 连发 */
 const MENU_HOVER_SWITCH_MS = 100;
 /* 鼠标移出后回缩的宽限时间：对齐 wisland 的 collapse_delay_ms（450ms），
@@ -143,14 +147,33 @@ const MENU_HOVER_SWITCH_MS = 100;
 const COLLAPSE_DELAY_MS = 450;
 const DRAG_THRESHOLD = 6;
 const STORAGE_KEY = "firefly-dynamic-island";
+/* 播放中离开顶部多远才从歌名换成标题：留一点余量，避免贴顶轻微回弹时来回切 */
+const SCROLL_AWAY_PX = 24;
+/* 文章页越过「返回」后伸出的阶梯小层：两只独立的脚（返回 / 分类），按内容定宽、
+   整体居中在岛下方，与本体交接处用内凹圆角。FOOT_TRIGGER 是「返回已经滑到岛下方」的阅读线 */
+const FOOT_DEPTH = 36;
+const FOOT_RADIUS = 14;
+const FOOT_FILLET = 9;
+/* 两只脚之间的缝：正好是两侧内凹圆角之和，两条弧在中间相切，缝底是圆润的 U 而不是一道窄棱 */
+const FOOT_GAP = 18;
+/** 量不到内容宽度时的兜底（字体未就绪等） */
+const FOOT_BACK_W = 64;
+const FOOT_CAT_W = 56;
+const FOOT_TRIGGER = 96;
+/* 展开时形状长到这个比例才让面板内容淡入，内容始终跟着形状走，不会先于玻璃出现 */
+const CONTENT_REVEAL = 0.86;
 
 interface StoredState {
 	edge?: Edge;
 	pos?: number;
-	expandMode?: IslandConfig["expandMode"];
 	/** 左下角悬浮音乐盒子是否显示（缺省开启） */
 	musicBox?: boolean;
 }
+
+/** 收起内容的排版方向：h = 横向长条（贴上 / 下边），v = 竖向长条（贴左 / 右边） */
+type IslandOrient = "h" | "v";
+
+const orientOf = (edge: Edge): IslandOrient => (isHorizontal(edge) ? "h" : "v");
 
 function readStored(): StoredState {
 	try {
@@ -188,9 +211,6 @@ function parseConfig(root: HTMLElement): IslandConfig {
 	if (isEdge(stored.edge)) raw.edge = stored.edge;
 	if (typeof stored.pos === "number" && stored.pos >= 0 && stored.pos <= 1)
 		raw.pos = stored.pos;
-	if (stored.expandMode === "hover" || stored.expandMode === "click") {
-		raw.expandMode = stored.expandMode;
-	}
 	return raw;
 }
 
@@ -230,10 +250,19 @@ export class DynamicIsland {
 	private readonly menuIconCurrent: HTMLElement | null;
 	private readonly menuIconNext: HTMLElement | null;
 	private readonly tabs: HTMLElement[];
+	/** 阶梯小层：两只独立的脚，左「返回」右「分类」 */
+	private readonly footBackEl: HTMLElement | null;
+	private readonly footCatEl: HTMLElement | null;
+	private readonly footBack: HTMLAnchorElement | null;
+	private readonly footCatLink: HTMLAnchorElement | null;
+	private readonly footCategory: HTMLElement | null;
+	/** 站内上一页：有它「返回」就真退回上一页，没有才落到分类归档 */
+	private previousUrl = "";
+	private currentUrl = "";
+	/** 两只脚按内容量出的宽度（写进玻璃轮廓与 DOM，滚动时不重复回流） */
+	private footW: { back: number; cat: number } = { back: 0, cat: 0 };
 	private readonly pageIcons: HTMLElement[];
 	private readonly pageLabel: HTMLElement | null;
-	private readonly ballTitle: HTMLElement | null;
-	private readonly ballSong: HTMLElement | null;
 	private readonly clock: HTMLElement | null;
 	private readonly dateLabel: HTMLElement | null;
 	private readonly weekdayLabel: HTMLElement | null;
@@ -285,6 +314,10 @@ export class DynamicIsland {
 	private readonly contentA: Spring;
 	private readonly compactA: Spring;
 	private readonly poke: Spring;
+	/** 小层伸出深度（0 = 收起） */
+	private readonly foot: Spring;
+	/** 小层横向扩张（0 = 窄口，1 = 满宽）：先往两边撑开再往下长 */
+	private readonly footSpread: Spring;
 	private readonly drips: Drip[] = [];
 	/** 展开态尺寸弹簧的「地板」状态（wisland _floor_t / _floor_on）：越过目标后不再回落 */
 	private floorTarget: Partial<Record<"w" | "h", number>> = {};
@@ -302,7 +335,6 @@ export class DynamicIsland {
 	private pokePoint: Point = { x: 0, y: 0 };
 	private pokeSmooth: Point = { x: 0, y: 0 };
 	private neckEdge: Edge | null;
-	private hoverSince: number | null = null;
 	private outSince: number | null = null;
 
 	private raf = 0;
@@ -315,8 +347,19 @@ export class DynamicIsland {
 	private sizeCache: { key: string; size: [number, number] } | null = null;
 	/** 收起态与设置页的时钟 */
 	private clockTimer: number | null = null;
-	/** 文章页 + 播放时，页面面与音乐面每 5s 翻转一次的计时器 */
-	private faceTimer: number | null = null;
+	/** 播放中是否已滚动离开顶部：离开后收起态从歌名换成当前位置的标题 */
+	private scrolledAway = false;
+	/** 当前页面的基础标题（导航后同步一次）：文章页是文章标题，其它页是页面名 */
+	private baseTitle = "";
+	/** 文章页的正文标题、「返回」链接与位置（阶梯小层用） */
+	private postTitle = "";
+	private postCategory = "";
+	private backHref = "";
+	private backTop = 0;
+	/** 阶梯小层当前是否伸出（滚动判定，带一点回差避免贴边抖动） */
+	private footOpen = false;
+	/** 小层是否已经伸到可以交互（写 inert / aria 用，避免每帧重复写） */
+	private footVisible = false;
 	private postsByCell = new Map<
 		string,
 		Array<{ id: string; title: string; published: number }>
@@ -338,14 +381,13 @@ export class DynamicIsland {
 	private lastMenuPointer: Point = { x: -999, y: -999 };
 	/** 菜单悬停切换的防抖计时器 */
 	private menuSwitchTimer: number | null = null;
-	/** 侧边球内轮播的计时器与当前项 */
-	private ballTimer: number | null = null;
-	private ballViewIndex = 0;
-	private ballViews: Array<"title" | "song" | "pet" | "play" | "time"> = [];
-	/** 球内打字机的完整文案与逐字计时器 */
-	private ballTitleText = "";
-	private ballSongText = "";
-	private ballTypeTimers: number[] = [];
+	/** 收起内容当前生效的排版方向（根节点 data-di-orient），只在横竖转场中途切换 */
+	private orient: IslandOrient = "h";
+	/** 横竖转场的起点时刻；null 表示没有在转场 */
+	private turnStartedAt: number | null = null;
+	private turnFlipped = false;
+	/** 转场期间写进样式的收起内容固定尺寸，值没变就不重复写 */
+	private faceSizeKey = "";
 	/** 当前页面对应的导航链接（目录菜单选中项的判定依据） */
 	private currentMatchHref: string | null = null;
 	/** 目录菜单选中项（当前页面所在的一级项）下标；-1 = 未匹配 */
@@ -467,6 +509,17 @@ export class DynamicIsland {
 		this.sitesToggle = root.querySelector<HTMLButtonElement>(
 			"[data-di-sites-toggle]",
 		);
+		this.footBackEl = root.querySelector<HTMLElement>('[data-di-foot="back"]');
+		this.footCatEl = root.querySelector<HTMLElement>('[data-di-foot="cat"]');
+		this.footBack = root.querySelector<HTMLAnchorElement>(
+			"[data-di-foot-back]",
+		);
+		this.footCatLink = root.querySelector<HTMLAnchorElement>(
+			"[data-di-foot-cat-link]",
+		);
+		this.footCategory = root.querySelector<HTMLElement>(
+			"[data-di-foot-category]",
+		);
 		this.tabs = Array.from(root.querySelectorAll<HTMLElement>("[data-di-tab]"));
 		this.pageIcons = Array.from(
 			root.querySelectorAll<HTMLElement>(
@@ -474,8 +527,6 @@ export class DynamicIsland {
 			),
 		);
 		this.pageLabel = root.querySelector<HTMLElement>("[data-di-page-label]");
-		this.ballTitle = root.querySelector<HTMLElement>("[data-di-ball-title]");
-		this.ballSong = root.querySelector<HTMLElement>("[data-di-ball-song]");
 		this.clock = root.querySelector<HTMLElement>("[data-di-clock]");
 		this.dateLabel = root.querySelector<HTMLElement>("[data-di-date]");
 		this.weekdayLabel = root.querySelector<HTMLElement>("[data-di-weekday]");
@@ -494,17 +545,42 @@ export class DynamicIsland {
 		this.neckEdge = this.edge;
 
 		const [compactW, compactH] = this.compactSize();
-		this.sw = new Spring(compactW, 300, 0.62, 0.2);
-		this.sh = new Spring(compactH, 300, 0.62, 0.2);
-		this.fx = new Spring(0, 900, 0.78, 0.2);
-		this.fy = new Spring(0, 900, 0.78, 0.2);
-		this.along = new Spring(0, 260, 0.72, 0.2);
-		this.gap = new Spring(0, 320, 0.4, 0.2);
+		this.sw = new Spring(compactW, SPRING.compactGrow, 0.2);
+		this.sh = new Spring(compactH, SPRING.compactGrow, 0.2);
+		// 位置跟随与落位：前缘先到、后缘慢慢收，跟手又不僵硬
+		this.fx = new Spring(0, SPRING.lead, 0.2);
+		this.fy = new Spring(0, SPRING.lead, 0.2);
+		this.along = new Spring(0, SPRING.trail, 0.2);
+		this.gap = new Spring(0, SPRING.drop, 0.2);
+		// 液桥强度与内容透明度不走预设：一个是 0→1 的开关量，一个是纯淡入淡出
 		this.neckS = new Spring(1, 520, 1, 0.01);
-		this.contentA = new Spring(0, 700, 1, 0.01);
-		this.compactA = new Spring(1, 700, 1, 0.01);
-		this.poke = new Spring(0, 380, 0.55, 0.004);
+		this.contentA = new Spring(0, SPRING.compactGrow, 0.01);
+		this.compactA = new Spring(1, SPRING.compactGrow, 0.01);
+		this.poke = new Spring(0, SPRING.press, 0.004);
+		this.foot = new Spring(0, SPRING.drop, 0.05);
+		this.footSpread = new Spring(0, SPRING.drop, 0.02);
 		this.abort = new AbortController();
+	}
+
+	/**
+	 * 统一的弹簧入口：按预设驱动目标值。
+	 * 改了 reduced-motion 直接落位——弹簧本身也是动画，不该再演一遍。
+	 */
+	private drive(spring: Spring, target: number, tuning: SpringTuning): void {
+		if (this.reduceMotion) {
+			spring.snap(target);
+			return;
+		}
+		spring.to(target, tuning);
+	}
+
+	/** 小层尺寸变化：变大走 compactGrow，变小走 compactShrink */
+	private driveCompact(spring: Spring, target: number): void {
+		this.drive(
+			spring,
+			target,
+			target >= spring.target ? SPRING.compactGrow : SPRING.compactShrink,
+		);
 	}
 
 	/** 供 definePersistentIsland 使用；返回清理函数。 */
@@ -513,7 +589,8 @@ export class DynamicIsland {
 		this.last = this.startedAt;
 		this.syncLayerSize();
 		this.placeInitial();
-		this.applyExpandMode(this.config.expandMode, false);
+		// 首帧就按贴边方向排好收起内容：存着侧边位置的访客不会先闪一下横向排版
+		this.applyOrient(orientOf(this.edge));
 		// 初始 is-active 跟随配置的默认标签页（不再写死在 SSR 标记上）
 		this.updateTabSelection();
 		this.syncThemeState();
@@ -522,7 +599,19 @@ export class DynamicIsland {
 		this.syncActionState();
 		this.bindEvents();
 		this.bindMusic();
+		// 记录站内来源：document.referrer 同源才算「从站内进来」，否则「返回」走分类归档兜底
+		this.previousUrl = document.referrer.startsWith(window.location.origin)
+			? document.referrer
+			: "";
+		this.currentUrl = window.location.href;
+		// 刷新时可能已经在文章中间：先记下「已离开顶部」，首帧就是标题而不是歌名
+		this.scrolledAway = window.scrollY > SCROLL_AWAY_PX;
 		this.syncPageInfo();
+		// 首帧多半还在回退字体上量宽，等字体就绪后补量一次，避免分类末尾被省略号吃掉
+		void document.fonts?.ready.then(() => {
+			this.measureFeet();
+			this.kick();
+		});
 		this.startClock();
 		// 常驻岛跨页复用：换页后重新读当前页面的标题与图标。
 		// 从目录卡片跳走后要回到功能面板，否则新页面上还挂着上一页的分组列表
@@ -530,6 +619,12 @@ export class DynamicIsland {
 			() => {
 				this.cancelMenuSwitch();
 				if (this.menuGroupIndex >= 0) this.closeMenuDropdown();
+				// 首次加载也会派发 page-load：URL 没变就别把刚记下的站外 / 站内来源冲掉
+				const href = window.location.href;
+				if (href !== this.currentUrl) {
+					this.previousUrl = this.currentUrl;
+					this.currentUrl = href;
+				}
 				this.syncPageInfo();
 			},
 			{ signal: this.abort.signal },
@@ -558,6 +653,7 @@ export class DynamicIsland {
 		window.addEventListener("pointerup", this.onPointerUp, { signal });
 		window.addEventListener("pointercancel", this.onPointerUp, { signal });
 		window.addEventListener("resize", this.onResize, { passive: true, signal });
+		window.addEventListener("scroll", this.onScroll, { passive: true, signal });
 		window.addEventListener("keydown", this.onKeyDown, { signal });
 		window.addEventListener("theme-change", this.onThemeChange, { signal });
 		this.desktopQuery.addEventListener("change", this.onDesktopChange, {
@@ -567,10 +663,21 @@ export class DynamicIsland {
 		// 目录菜单与右侧功能按钮都委托到根节点命中（按钮组在 .di-nav 外面）
 		this.root.addEventListener("click", this.onNavClick, { signal });
 		this.playButton?.addEventListener("click", this.onPlayClick, { signal });
+		this.footBack?.addEventListener("click", (event) => this.goBack(event), {
+			signal,
+		});
+		// 正文上方的「返回」在 Swup 容器里会整页替换，用文档级委托（捕获阶段，抢在 Swup 前面）
+		document.addEventListener("click", this.onDocumentBackClick, {
+			capture: true,
+			signal,
+		});
 		this.root.addEventListener("click", this.onActionClick, { signal });
 
-		// 公告折叠卡：头部点击展开 / 收起
+		// 公告折叠卡：头部点击展开 / 收起；正文过渡结束后校准岛高
 		this.root.addEventListener("click", this.onNoticeToggle, { signal });
+		this.root.addEventListener("transitionend", this.onNoticeSettled, {
+			signal,
+		});
 
 		// 目录模式：菜单项悬停切换子列表 + 高亮跟随。
 		// 离开不回收：分组列表停在原地，只有点右侧功能按钮 / 再悬停别的分组 / 翻页才换，
@@ -651,8 +758,8 @@ export class DynamicIsland {
 		this.pointer.x = event.clientX;
 		this.pointer.y = event.clientY;
 		if (this.mode === "drag") {
-			this.fx.to(this.pointer.x + this.dragOffsetPoint.x);
-			this.fy.to(this.pointer.y + this.dragOffsetPoint.y);
+			this.drive(this.fx, this.pointer.x + this.dragOffsetPoint.x, SPRING.lead);
+			this.drive(this.fy, this.pointer.y + this.dragOffsetPoint.y, SPRING.lead);
 			this.kick();
 			return;
 		}
@@ -670,14 +777,15 @@ export class DynamicIsland {
 			this.mode === "anchored" &&
 			this.inBody(this.pointer)
 		) {
-			const depth = this.pokeDepth(this.pointer);
+			// 按住期间保持压扁，松开才回弹；单纯悬停则按指针离中心远近浅压
+			const depth = this.press ? 1 : this.pokeDepth(this.pointer);
 			this.pokePoint = { x: event.clientX, y: event.clientY };
 			if (Math.abs(this.poke.target - depth) > 0.01) {
-				this.poke.to(depth, 260, 0.75);
+				this.drive(this.poke, depth, SPRING.press);
 				this.kick();
 			}
 		} else if (this.poke.target !== 0) {
-			this.poke.to(0, 300, 0.22);
+			this.drive(this.poke, 0, SPRING.release);
 			this.kick();
 		}
 		this.updatePlayHover();
@@ -718,6 +826,11 @@ export class DynamicIsland {
 			// 页面其它地方的文本仍可正常选中。pointerdown 非 passive，可 preventDefault。
 			event.preventDefault();
 			this.press = { x: event.clientX, y: event.clientY };
+			// 按下去先压扁：波形形变跟着指针落点，抬起后按松开预设弹回
+			this.pokePoint = { x: event.clientX, y: event.clientY };
+			this.pokeSmooth = { ...this.pokePoint };
+			this.drive(this.poke, 1, SPRING.press);
+			this.kick();
 		}
 	};
 
@@ -736,7 +849,14 @@ export class DynamicIsland {
 			this.mode === "anchored" &&
 			this.inBody(this.pointer)
 		) {
+			// expand() 内部按松开预设释放按压，压扁会先回弹一下再长成面板
 			this.expand();
+			return;
+		}
+		// 没展开（点在原地、拖拽取消等）：按压也要弹回去，否则本体一直扁着
+		if (this.poke.target !== 0) {
+			this.drive(this.poke, 0, SPRING.release);
+			this.kick();
 		}
 	};
 
@@ -744,15 +864,31 @@ export class DynamicIsland {
 		// 视口变化：展开宽高按新视口重算（尺寸只由视口决定，重新 kick 即可）
 		if (this.expandedState) {
 			const [w, h] = this.targetSize();
-			this.sw.to(w, 380, 0.6);
-			this.sh.to(h, 380, 0.6);
+			this.drive(this.sw, w, SPRING.expand);
+			this.drive(this.sh, h, SPRING.expand);
 			this.syncSitesHeight();
 		}
+		// 排版变了，「返回」滑到岛下方的那条线也跟着变
+		this.syncPostContext();
+		this.updateFoot();
 		// 玻璃 clip-path 与内容层坐标必须按同一代视口原子化写入：kick 只保证下一帧渲染，
 		// 滚动条出现 / 消失等视口变化会在两层之间留下短暂的错位窗口（收起态肉眼可见），
 		// 这里立即同步渲染一次，两层同帧对齐新视口
 		this.render();
 		this.kick();
+	};
+
+	/** 滚动：决定收起态「显示歌名还是返回的页面面」，并推动阶梯小层 */
+	private onScroll = (): void => {
+		const scrolled = window.scrollY > SCROLL_AWAY_PX;
+		if (scrolled !== this.scrolledAway) {
+			this.scrolledAway = scrolled;
+			// 歌名与标题的宽度不同，跨过阈值时顺带把胶囊尺寸收 / 放到对应档
+			this.syncCompactWidth();
+			this.syncLyricScroll();
+		}
+		this.syncFace();
+		this.updateFoot();
 	};
 
 	private onKeyDown = (event: KeyboardEvent): void => {
@@ -771,6 +907,8 @@ export class DynamicIsland {
 	}
 
 	private onDesktopChange = (): void => {
+		// 窄屏时岛是 display:none，量到的宽度是 0；切回桌面后再量一次
+		this.measureFeet();
 		this.kick();
 	};
 
@@ -820,8 +958,8 @@ export class DynamicIsland {
 		}
 		// 按当前内容重定窗口尺寸（分组未变时也校准，防漏更导致的高度残留）
 		const [w, h] = this.targetSize();
-		this.sw.to(w, 440, 0.6);
-		this.sh.to(h, 440, 0.6);
+		this.drive(this.sw, w, SPRING.expand);
+		this.drive(this.sh, h, SPRING.expand);
 		// 带二级的项箭头翻转（is-open），一级直跳项不带箭头；
 		// 分组列表不再随移出收起，所以「已展开的那一项」也要保持箭头朝上
 		this.menuItems.forEach((el, i) => {
@@ -855,8 +993,8 @@ export class DynamicIsland {
 			this.hideMenuIcon();
 		}
 		const [w, h] = this.targetSize();
-		this.sw.to(w, 440, 0.6);
-		this.sh.to(h, 440, 0.6);
+		this.drive(this.sw, w, SPRING.expand);
+		this.drive(this.sh, h, SPRING.expand);
 		this.kick();
 	}
 
@@ -1087,16 +1225,45 @@ export class DynamicIsland {
 		const notice = head.closest<HTMLElement>(".di-notice");
 		if (!notice) return;
 		const isOpen = !notice.hasAttribute("data-open");
+		const body = notice.querySelector<HTMLElement>(".di-notice__body");
+		const inner = body?.firstElementChild;
+		// 正文高度带 CSS 过渡，此刻量到的永远是过渡起点：展开时量矮（岛不长高，正文被挤出去），
+		// 收起时量高（岛反而长高，正文缩回去后底下留一大片空白）。
+		// 所以先按终态推算高度差，让岛与正文同时起步；过渡结束后再按真实高度校准（onNoticeSettled）
+		const delta = isOpen
+			? inner instanceof HTMLElement
+				? inner.scrollHeight + 1
+				: 0
+			: -(body?.getBoundingClientRect().height ?? 0);
 		notice.toggleAttribute("data-open", isOpen);
 		head.setAttribute("aria-expanded", String(isOpen));
 		// 展开 / 收起会改变设置面板的自然高度：作废尺寸缓存后按新内容高度重算，
 		// 超出视口上限的部分由面板自身滚动承接
 		this.sizeCache = null;
 		if (this.expandedState && this.currentTab === "settings") {
-			const [w, h] = this.targetSize();
-			this.sw.to(w, 320, 0.6);
-			this.sh.to(h, 320, 0.6);
+			const [w, h] = this.targetSize(delta);
+			this.drive(this.sw, w, SPRING.expand);
+			this.drive(this.sh, h, SPRING.expand);
 		}
+		this.kick();
+	};
+
+	/** 公告正文过渡结束：按真实内容高校准岛高，抹平切换瞬间推算高度的取整误差。 */
+	private onNoticeSettled = (event: TransitionEvent): void => {
+		const target = event.target;
+		if (!(target instanceof HTMLElement) || !target.matches(".di-notice__body"))
+			return;
+		// 连点了几张卡时等最后一张过渡完再校准，否则会量到半路的高度
+		for (const body of this.root.querySelectorAll<HTMLElement>(
+			".di-notice__body",
+		)) {
+			if (body.getAnimations().length > 0) return;
+		}
+		this.sizeCache = null;
+		if (!this.expandedState || this.currentTab !== "settings") return;
+		const [w, h] = this.targetSize();
+		this.drive(this.sw, w, SPRING.expand);
+		this.drive(this.sh, h, SPRING.expand);
 		this.kick();
 	};
 
@@ -1127,6 +1294,47 @@ export class DynamicIsland {
 		// 对齐 wisland：点标签只切页，不 pin；移出鼠标应正常收起
 	};
 
+	/**
+	 * 站内上一页是否可信：明显同一站点、且确实有历史可退。
+	 * 新标签页直接打开时 referrer 也可能是同源，但历史只有一条，后退会成为空点击。
+	 */
+	private canGoBack(): boolean {
+		return (
+			this.previousUrl !== "" &&
+			this.previousUrl !== window.location.href &&
+			window.history.length > 1
+		);
+	}
+
+	/**
+	 * 「返回」统一入口：从站内哪一页进来就退回哪一页（筛选、滚动位置都原样）；
+	 * 直接打开 / 站外进来的没有可信上一页，交给链接自己的归档兜底。
+	 */
+	private goBack(event: MouseEvent): void {
+		// 新标签页 / 新窗口打开交给浏览器，别把修饰键点击也变成后退
+		if (
+			event.button !== 0 ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.shiftKey ||
+			event.altKey
+		) {
+			return;
+		}
+		if (!this.canGoBack()) return;
+		// 先断掉冒泡：Swup 也监听 document 的 click，不拦它就会先按 href 推一条新历史，
+		// 再 back() 只是退回这篇文章，看起来像没反应
+		event.preventDefault();
+		event.stopPropagation();
+		window.history.back();
+	}
+
+	/** 正文上方的「返回」也走同一套：整页常驻监听，换页后新链接照样生效 */
+	private onDocumentBackClick = (event: MouseEvent): void => {
+		const link = (event.target as Element | null)?.closest?.(".post-nav__back");
+		if (link) this.goBack(event);
+	};
+
 	private onPlayClick = (event: MouseEvent): void => {
 		event.stopPropagation();
 		musicApi()?.togglePlay?.();
@@ -1139,12 +1347,6 @@ export class DynamicIsland {
 		if (!action) return;
 		event.stopPropagation();
 		switch (action) {
-			case "mode-hover":
-				this.applyExpandMode("hover", true);
-				break;
-			case "mode-click":
-				this.applyExpandMode("click", true);
-				break;
 			case "reset-edge": {
 				this.config.pos = 0.5;
 				this.edge = "top";
@@ -1154,14 +1356,16 @@ export class DynamicIsland {
 				writeStored(this.stored);
 				// 顶部与侧边的展开尺寸不同（侧边是竖版），复位后要按新方向重算
 				const [w, h] = this.targetSize();
-				this.along.to(this.anchorAlong(w, h), 300, 0.7);
+				this.drive(this.along, this.anchorAlong(w, h), SPRING.trail);
 				if (this.expandedState) {
-					this.sw.to(w, 420, 0.6);
-					this.sh.to(h, 420, 0.6);
+					this.drive(this.sw, w, SPRING.expand);
+					this.drive(this.sh, h, SPRING.expand);
 					this.syncSitesHeight();
 				}
-				this.gap.to(0, 300, 0.4);
-				this.syncBall();
+				this.drive(this.gap, 0, SPRING.drop);
+				// 齿轮只在展开面板里，收起内容此刻不可见：排版方向直接对齐新边，不必走转场
+				this.endTurn();
+				this.applyOrient(orientOf(this.edge));
 				this.kick();
 				break;
 			}
@@ -1215,10 +1419,6 @@ export class DynamicIsland {
 			.querySelectorAll<HTMLElement>("[data-di-action]")
 			.forEach((button) => {
 				const action = button.dataset.diAction;
-				if (action === `mode-${this.config.expandMode}`)
-					button.classList.add("is-active");
-				else if (action?.startsWith("mode-"))
-					button.classList.remove("is-active");
 				if (action === (this.musicBox ? "music-box-on" : "music-box-off"))
 					button.classList.add("is-active");
 				else if (action?.startsWith("music-box-"))
@@ -1265,8 +1465,7 @@ export class DynamicIsland {
 					? this.config.labels.nowPlaying.replace("{name}", name)
 					: "";
 		}
-		this.ballSongText = isPlaying && track?.name ? track.name : "";
-		// 收起态音乐面左侧：有封面用封面，没有则回退唱歌脸
+		// 收起态音乐面左侧：有封面才显示封面，没有就不占位
 		if (this.cover) {
 			const pic = track?.pic ?? "";
 			this.cover.classList.toggle("is-on", Boolean(pic));
@@ -1277,161 +1476,200 @@ export class DynamicIsland {
 		this.syncCompactWidth();
 		this.syncLyricScroll();
 		this.syncFace();
-		this.syncBall();
+		this.kick();
+	}
+
+	private get isHomeKind(): boolean {
+		return this.root.dataset.diPageKind === "home";
+	}
+
+	/**
+	 * 当前文章的分类名：正文「文章数据」里的分类链接最直接；
+	 * 它缺席时退到「返回」链接的筛选参数（归档页用的就是这条 category）。
+	 */
+	private readCategory(): string {
+		const label = document
+			.querySelector<HTMLElement>(".post-accordion__term-link--category span")
+			?.textContent?.trim();
+		if (label) return label;
+		if (!this.backHref) return "";
+		const query = this.backHref.split("?")[1] ?? "";
+		const matched = /(?:^|&)category=([^&]+)/.exec(query);
+		return matched ? decodeURIComponent(matched[1]) : "";
+	}
+
+	/** 文章页的「返回」与标题：写进阶梯小层，并记下返回到顶端的绝对位置 */
+	private syncPostContext(): void {
+		const isPost = this.root.dataset.diPageKind === "post";
+		const back = isPost
+			? document.querySelector<HTMLElement>(".post-nav__back")
+			: null;
+		this.backTop = back
+			? back.getBoundingClientRect().bottom + window.scrollY
+			: 0;
+		// 两只脚都落到「带当前分类筛选的归档」：返回优先真后退，分类直接进归档
+		if (this.backHref) {
+			if (this.footBack) this.footBack.href = this.backHref;
+			if (this.footCatLink) this.footCatLink.href = this.backHref;
+		}
+		const category = isPost ? this.postCategory : "";
+		if (this.footCategory && this.footCategory.textContent !== category) {
+			this.footCategory.textContent = category;
+			this.measureFeet();
+		}
+	}
+
+	/**
+	 * 量两只脚的自然宽度：临时把宽度放开成 max-content 读一次再还原。
+	 * 只在换页 / 分类变化时跑，滚动与逐帧渲染都只读缓存。
+	 */
+	private measureFeet(): void {
+		const measure = (el: HTMLElement | null): number => {
+			if (!el) return 0;
+			const prevWidth = el.style.width;
+			const prevHeight = el.style.height;
+			// 放开两轴让内容自己定尺寸，沿着长条方向量：横向量宽、竖向量高
+			el.style.width = "max-content";
+			el.style.height = "auto";
+			const size = this.orient === "v" ? el.offsetHeight : el.offsetWidth;
+			el.style.width = prevWidth;
+			el.style.height = prevHeight;
+			return size;
+		};
+		this.footW = {
+			back: measure(this.footBackEl),
+			cat: measure(this.footCatEl),
+		};
+	}
+
+	/**
+	 * 阶梯小层：文章页把「返回」滚到岛下方之后，从本体离屏一侧弹性伸出一档更窄的卡片。
+	 * 展开面板、拖拽中不显示；回顶后返回重新可见就收回。贴左右边时竖过来显示。
+	 */
+	private updateFoot(): void {
+		const showable =
+			this.root.dataset.diPageKind === "post" &&
+			!this.expandedState &&
+			this.mode === "anchored" &&
+			this.backTop > 0;
+		// 回差：伸出用 FOOT_TRIGGER，收回要再往上滚一小段，避免停在阈值上反复开合
+		const line = this.footOpen ? FOOT_TRIGGER - 14 : FOOT_TRIGGER;
+		const want = showable && window.scrollY + line > this.backTop;
+		if (want === this.footOpen) return;
+		this.footOpen = want;
+		this.drive(
+			this.foot,
+			want ? FOOT_DEPTH : 0,
+			want ? SPRING.expand : SPRING.compactShrink,
+		);
+		// 扩张比深度先走一步：卡片先向两边撑开，再往离屏侧长出去
+		this.drive(
+			this.footSpread,
+			want ? 1 : 0,
+			want ? SPRING.compactGrow : SPRING.compactShrink,
+		);
 		this.kick();
 	}
 
 	/**
-	 * 收起态朝哪一面：未播放显示页面面；普通页播放显示音乐面；
-	 * 文章页播放时两面每 5s 翻转一次（看标题还是看歌名都够用）。
+	 * 收起态朝哪一面：暂停时始终是页面面（文章页显示分类，其它页显示页面名）；
+	 * 播放中停在顶部显示歌名，往下翻之后换回页面面。换面由样式做模糊淡换，
+	 * 不再按固定间隔自动翻转。
 	 */
 	private syncFace(): void {
-		// 侧边球用球内轮播，不再走页面面 / 音乐面的 5s 翻转
-		if (!isHorizontal(this.edge)) {
-			this.stopFaceTimer();
-			this.root.dataset.diFace = "page";
-			return;
-		}
 		const playing = this.root.dataset.diPlaying === "true";
-		const isPost = this.root.dataset.diPageKind === "post";
-		if (!playing) {
-			this.stopFaceTimer();
-			this.root.dataset.diFace = "page";
+		// 首页的页面面只有小形象、没有标题，滚下去换面等于把歌名丢掉，仍停在音乐面
+		const showMusic = playing && (!this.scrolledAway || this.isHomeKind);
+		this.root.dataset.diFace = showMusic ? "music" : "page";
+		this.setPageLabel(this.baseTitle);
+	}
+
+	/** 收起态标题文字：文章页是文章标题，其它页是页面名 */
+	private setPageLabel(text: string): void {
+		const label = this.pageLabel;
+		if (label && text && label.textContent !== text) label.textContent = text;
+	}
+
+	// ---------------------------------------------------------------- 横竖形态
+	/** 收起内容换到指定排版方向（根节点 data-di-orient 驱动样式里的横排 / 竖排） */
+	private applyOrient(orient: IslandOrient): void {
+		this.orient = orient;
+		this.root.dataset.diOrient = orient;
+		// 横竖换了，两只脚的「长边」也跟着换轴：重新量一次
+		this.measureFeet();
+	}
+
+	/**
+	 * 落位后贴边方向换了横竖（上 / 下边 ↔ 左 / 右边）：进入转场。
+	 * 排版不立刻换——旧方向的文字先淡出，再换向淡入，中途不会看到内容突然跳位。
+	 */
+	private beginTurn(): void {
+		const target = orientOf(this.edge);
+		if (target === this.orient) return;
+		if (this.reduceMotion) {
+			this.applyOrient(target);
 			return;
 		}
-		if (!isPost) {
-			this.stopFaceTimer();
-			this.root.dataset.diFace = "music";
-			return;
+		this.turnStartedAt = performance.now();
+		this.turnFlipped = false;
+		// 固定尺寸必须与 is-turning 同一次样式计算生效，否则会闪一帧没有尺寸的排版
+		this.syncFaceSize(true);
+		this.root.classList.add("is-turning");
+	}
+
+	/**
+	 * 转场推进：收起内容按目标尺寸固定、居中在正在变形的本体里（见样式 .is-turning），
+	 * 超出本体的部分被裁掉——旧文字被收拢的液滴吞回去，新文字随液滴拉长长出来。
+	 * 这里只管两件事：到点换排版方向、按阶段写入文字与图标的透明度。
+	 */
+	private updateTurn(now: number): void {
+		if (this.turnStartedAt === null) return;
+		const elapsed = now - this.turnStartedAt;
+		if (!this.turnFlipped && elapsed >= TURN_FADE_OUT_MS) {
+			this.turnFlipped = true;
+			this.applyOrient(orientOf(this.edge));
+			this.syncFaceSize(true);
 		}
-		if (this.faceTimer !== null) return;
-		this.root.dataset.diFace = "page";
-		this.faceTimer = window.setInterval(() => {
-			this.root.dataset.diFace =
-				this.root.dataset.diFace === "music" ? "page" : "music";
-		}, 5000);
-	}
-
-	private stopFaceTimer(): void {
-		if (this.faceTimer === null) return;
-		window.clearInterval(this.faceTimer);
-		this.faceTimer = null;
-	}
-
-	/** 侧边球：只在收起态启动球内轮播，展开 / 水平贴边时停止。 */
-	private syncBall(): void {
-		const active =
-			!this.expandedState && !isHorizontal(this.edge) && this.mode !== "drag";
-		if (!active) {
-			this.stopBallCycle();
-			this.root.removeAttribute("data-di-ball-view");
-			return;
+		const alpha = this.turnFlipped
+			? smooth((elapsed - TURN_FADE_OUT_MS) / TURN_FADE_IN_MS)
+			: 1 - easeOut(elapsed / TURN_FADE_OUT_MS);
+		this.compact.style.setProperty("--di-turn-alpha", alpha.toFixed(3));
+		// 等本体尺寸弹簧落定（含过冲回弹）再交回「内容跟随本体」的常态
+		if (
+			this.turnFlipped &&
+			elapsed >= TURN_FADE_OUT_MS + TURN_FADE_IN_MS &&
+			this.mode === "anchored" &&
+			this.sw.rest &&
+			this.sh.rest
+		) {
+			this.endTurn();
 		}
-		this.startBallCycle();
 	}
 
-	private startBallCycle(): void {
-		this.stopBallCycle();
-		const playing = this.root.dataset.diPlaying === "true";
-		const views: Array<"title" | "song" | "pet" | "play" | "time"> = [];
-		// 没有标题 / 歌名时直接跳过对应视图，避免球内空一截
-		if (this.ballTitleText) views.push("title");
-		if (playing) {
-			if (this.ballSongText) views.push("song");
-			views.push("play");
-		} else {
-			views.push("pet");
-		}
-		views.push("time");
-		this.ballViews = views;
-		this.ballViewIndex = 0;
-		this.showBallView();
+	/** 结束转场：排版方向对齐当前贴边，清掉转场期间写入的状态。 */
+	private endTurn(): void {
+		this.turnStartedAt = null;
+		this.root.classList.remove("is-turning");
+		this.compact.style.removeProperty("--di-turn-alpha");
+		this.applyOrient(orientOf(this.edge));
 	}
 
-	private showBallView(): void {
-		const view = this.ballViews[this.ballViewIndex] ?? "title";
-		this.root.dataset.diBallView = view;
-		let duration = 2000;
-		if (view === "title") {
-			// 标题 / 歌名至少停留 2s；长文本让打字机完整打完
-			duration = Math.max(
-				2000,
-				this.typeBallText(this.ballTitleText, this.ballTitle),
-			);
-		} else if (view === "song") {
-			duration = Math.max(
-				2000,
-				this.typeBallText(this.ballSongText, this.ballSong),
-			);
-		} else {
-			this.clearBallTypewriter();
-			// 表情 / 播放符号停留 8s，时间格 2s
-			if (view === "pet" || view === "play") duration = 8000;
-		}
-		this.ballTimer = window.setTimeout(() => {
-			this.ballTimer = null;
-			this.ballViewIndex =
-				(this.ballViewIndex + 1) % Math.max(1, this.ballViews.length);
-			this.showBallView();
-		}, duration);
+	/**
+	 * 转场期间收起内容的固定尺寸：取「当前已生效的排版方向」的目标收起尺寸，
+	 * 换向前是旧方向的尺寸（正在被吞回去），换向后是新方向的尺寸（正在长出来）。
+	 */
+	private syncFaceSize(force = false): void {
+		const [length, thickness] = this.barSize();
+		const w = this.orient === "h" ? length : thickness;
+		const h = this.orient === "h" ? thickness : length;
+		const key = `${String(w)}x${String(h)}`;
+		if (!force && key === this.faceSizeKey) return;
+		this.faceSizeKey = key;
+		this.compact.style.setProperty("--di-face-w", `${String(w)}px`);
+		this.compact.style.setProperty("--di-face-h", `${String(h)}px`);
 	}
 
-	/** 每次只显示 3 个字：逐字打出当前三字，停留后抹掉，再打下一组。 */
-	private typeBallText(text: string, target: HTMLElement | null): number {
-		this.clearBallTypewriter();
-		if (!target) return 2800;
-		target.textContent = "";
-		const chars = Array.from(text);
-		if (chars.length === 0) return 2800;
-		const chunks: string[][] = [];
-		for (let i = 0; i < chars.length; i += 3) {
-			chunks.push(chars.slice(i, i + 3));
-		}
-		const typeStep = 70;
-		const hold = 360;
-		const eraseStep = 30;
-		let at = 0;
-		for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-			const chunk = chunks[chunkIndex];
-			chunk.forEach((_, index) => {
-				const time = at + index * typeStep;
-				this.ballTypeTimers.push(
-					window.setTimeout(() => {
-						target.textContent = chunk.slice(0, index + 1).join("");
-					}, time),
-				);
-			});
-			const typedAt = at + chunk.length * typeStep;
-			// 最后一组保留在球内，避免打完被抹掉后长时间空白
-			if (chunkIndex === chunks.length - 1) {
-				at = typedAt + hold;
-				break;
-			}
-			const eraseAt = typedAt + hold;
-			this.ballTypeTimers.push(
-				window.setTimeout(() => {
-					target.textContent = "";
-				}, eraseAt),
-			);
-			at = eraseAt + eraseStep;
-		}
-		return at + 200;
-	}
-
-	private clearBallTypewriter(): void {
-		for (const timer of this.ballTypeTimers) window.clearTimeout(timer);
-		this.ballTypeTimers = [];
-	}
-
-	private stopBallCycle(): void {
-		if (this.ballTimer !== null) {
-			window.clearTimeout(this.ballTimer);
-			this.ballTimer = null;
-		}
-		this.clearBallTypewriter();
-	}
-
-	/** 收起态左侧的当前页面：非文章页是「图标 + 页面名」，文章页换成文章标题。 */
+	/** 收起态左侧的当前页面：非文章页是「图标 + 页面名」，文章页是文章标题（标题居中排）。 */
 	private syncPageInfo(): void {
 		const raw = window.location.pathname;
 		const path = raw.length > 1 ? raw.replace(/\/+$/, "") : "/";
@@ -1451,9 +1689,14 @@ export class DynamicIsland {
 			const heading = document.querySelector<HTMLElement>(
 				"article h1, main h1, h1",
 			);
-			const title =
+			this.postTitle =
 				heading?.textContent?.trim() || document.title.split(" - ")[0] || "";
-			if (this.pageLabel) this.pageLabel.textContent = title;
+			// 正文标题让给阶梯小层，岛上只留分类
+			const back = document.querySelector<HTMLAnchorElement>(".post-nav__back");
+			this.backHref = back?.getAttribute("href") ?? "";
+			this.postCategory = this.readCategory();
+			// 标题回到第一层：卡片里只留「返回 + 分类」
+			this.baseTitle = this.postTitle;
 		} else {
 			// 长的前缀优先，避免 /posts 之类把 /posts/archive 吃掉
 			const match = [...this.config.pages]
@@ -1463,11 +1706,14 @@ export class DynamicIsland {
 					return path === itemPath || path.startsWith(`${itemPath}/`);
 				});
 			matchHref = match?.path ?? null;
-			if (this.pageLabel) {
-				this.pageLabel.textContent =
-					match?.name ?? document.title.split(" - ")[0] ?? "";
-			}
+			this.baseTitle = match?.name ?? document.title.split(" - ")[0] ?? "";
+			this.postTitle = "";
+			this.postCategory = "";
+			this.backHref = "";
+			this.backTop = 0;
 		}
+		this.setPageLabel(this.baseTitle);
+		this.syncPostContext();
 		const norm = (value: string): string => value.replace(/\/+$/, "") || "/";
 		const current = matchHref === null ? null : norm(matchHref);
 		this.pageIcons.forEach((el) => {
@@ -1478,17 +1724,16 @@ export class DynamicIsland {
 				: current === null;
 			el.classList.toggle("is-on", on);
 		});
-		// 球内标题使用页面标题 / 文章标题，进入球内视图时再逐字打出
-		this.ballTitleText = this.pageLabel?.textContent?.trim() ?? "";
 		// 目录菜单的选中项跟随当前页面（图标常驻在选中项上，随导航滑动切换）
 		this.currentMatchHref = matchHref;
 		this.syncMenuSelection();
 		this.syncCompactWidth();
 		// 文章页 / 普通页的收起态宽度不同，歌名要不要滑动也跟着一起重算
 		this.syncLyricScroll();
-		// 播放中进入文章页也要重算朝向：diFace 可能停在上个页面留下的 music，不重算就永远不翻转
+		// 换页后「返回」的位置全变了：重新量一次，再按「歌名 / 页面面」重算朝向
+		this.syncPostContext();
 		this.syncFace();
-		this.syncBall();
+		this.updateFoot();
 	}
 
 	/** 目录菜单选中项 = 当前页面对应的一级项（直跳项按 href、分组项看子项是否命中） */
@@ -1525,21 +1770,22 @@ export class DynamicIsland {
 	private syncCompactWidth(): void {
 		if (this.expandedState) return;
 		const [w, h] = this.compactSize();
-		this.sw.to(w, 420, 0.55);
-		this.sh.to(h, 420, 0.55);
+		this.driveCompact(this.sw, w);
+		this.driveCompact(this.sh, h);
 		this.kick();
 	}
 
 	/**
-	 * 量一次音乐面的自然宽度：临时把三列放开成 max-content、本身按内容定宽，
-	 * 读一次 offsetWidth 立刻还原。切歌 / 封面切换时才跑，不在每帧里读布局。
+	 * 临时把各轨放开成 max-content、面本身按内容定长，读一次尺寸立刻还原。
+	 * 切歌 / 封面切换时才跑，不在每帧里读布局。
+	 * 音乐面按当前排版方向排布，所以要顺着长条方向量：横向量宽，竖向量高。
 	 */
 	private measureMediaWidth(): void {
 		const face = this.musicFace;
 		// 暂停时歌名是空的，量了只会把宽度带偏；保留上一首的宽度即可
 		if (!face || this.root.dataset.diPlaying !== "true") return;
 		face.classList.add("is-measuring");
-		const width = face.offsetWidth;
+		const width = this.orient === "h" ? face.offsetWidth : face.offsetHeight;
 		face.classList.remove("is-measuring");
 		// 窄屏下整层 display:none 时量到 0，保留上一次的值，别把胶囊压到最小
 		if (width > 0) this.mediaNatural = width;
@@ -1560,7 +1806,9 @@ export class DynamicIsland {
 		if (!lyric) return;
 		// 没在播放时歌名是空的，胶囊也回到页面宽度，别拿旧的自然宽度去算溢出
 		const playing = this.root.dataset.diPlaying === "true";
-		const overflow = playing ? this.mediaNatural - this.compactSize()[0] : 0;
+		const [w, h] = this.compactSize();
+		// 长条长度是宽高里较大的那个：横向是宽，竖向是高
+		const overflow = playing ? this.mediaNatural - Math.max(w, h) : 0;
 		if (overflow > 1) {
 			// 距离越长走得越慢，短标题不会一闪而过
 			const duration = clamp(overflow / 26 + 5, 6, 16);
@@ -1647,29 +1895,41 @@ export class DynamicIsland {
 		);
 	}
 
+	/**
+	 * 收起态尺寸。贴左 / 右边是同一条长条竖过来：宽高互换，
+	 * 沿长条方向的内容与横向完全一致，四条边共用一套长度数值。
+	 */
 	private compactSize(): [number, number] {
-		// 侧边不再拉成长胶囊，统一收成大圆球
-		if (!isHorizontal(this.edge)) {
-			return [COLLAPSED_SIDE_SIZE, COLLAPSED_SIDE_SIZE];
-		}
+		const [length, thickness] = this.barSize();
+		return isHorizontal(this.edge) ? [length, thickness] : [thickness, length];
+	}
+
+	/** 收起态长条的「长度 × 条宽」，与贴哪条边无关：横向是宽 × 高，竖向是高 × 宽。 */
+	private barSize(): [number, number] {
 		const api = musicApi()?.getState?.();
 		const playing = Boolean(api?.isPlaying && api.track);
 		const kind = this.root.dataset.diPageKind;
 		if (playing) {
-			// 音乐面按内容定宽；文章页两面每 5s 翻转，宽度跟文章页那档，
-			// 否则每次翻到歌名都会横着抽一下
-			return [
-				kind === "post" ? COLLAPSED_W_POST : this.mediaWidth(),
-				COLLAPSED_H,
-			];
+			// 顶部显示歌名：音乐面按内容定宽；往下翻换回页面面，回到该页的常规宽度
+			if (this.scrolledAway && kind !== "home") {
+				return [
+					kind === "post" ? COLLAPSED_W_POST : COLLAPSED_W_IDLE,
+					COLLAPSED_H,
+				];
+			}
+			return [this.mediaWidth(), COLLAPSED_H];
 		}
 		if (kind === "home") return [COLLAPSED_W_HOME, COLLAPSED_H];
 		if (kind === "post") return [COLLAPSED_W_POST, COLLAPSED_H];
 		return [COLLAPSED_W_IDLE, COLLAPSED_H];
 	}
 
-	private targetSize(): [number, number] {
-		if (this.expandedState) return this.expandedSize();
+	/**
+	 * 目标尺寸。展开态可传入公告高度差：公告正文带过渡，切换瞬间量不到终态，
+	 * 由 onNoticeToggle 先把差值加进去让岛与正文同时起步（见 expandedSize）。
+	 */
+	private targetSize(noticeDelta = 0): [number, number] {
+		if (this.expandedState) return this.expandedSize(noticeDelta);
 		return this.compactSize();
 	}
 
@@ -1677,8 +1937,11 @@ export class DynamicIsland {
 	 * 展开尺寸：宽跟视口走并夹在可用区域内；高则优先按个人信息面板的内容量算。
 	 * 热力图格子是方的，用固定视口比例定高会在热力图下方空出一条横带；
 	 * 其它面板没有这种约束，仍沿用视口比例。
+	 *
+	 * noticeDelta 是公告正文的终态高度差，并进内容高后再夹上下限；
+	 * 缓存的是加过差值的终态尺寸，键里不带差值，过渡期间的逐帧读取才不会落空去重量。
 	 */
-	private expandedSize(): [number, number] {
+	private expandedSize(noticeDelta = 0): [number, number] {
 		const vw = this.viewportWidth();
 		const vh = this.viewportHeight();
 		// 目录模式下窗口高度随悬停的分组走，缓存键带上分组下标
@@ -1723,7 +1986,7 @@ export class DynamicIsland {
 		// 侧边竖排时菜单与按钮列可能比面板内容更高，需要一起纳入高度
 		const railH = side ? this.sideRailHeight() : 0;
 		if (contentH > 0) {
-			const naturalH = Math.max(contentH, railH) + chromeH;
+			const naturalH = Math.max(contentH + noticeDelta, railH) + chromeH;
 			// 目录子列表不套最小高度：常只有一行卡片，套了会留大片空白
 			h =
 				this.menuGroupIndex >= 0
@@ -1858,22 +2121,6 @@ export class DynamicIsland {
 		this.gap.snap(0);
 	}
 
-	private applyExpandMode(
-		mode: IslandConfig["expandMode"],
-		persist: boolean,
-	): void {
-		this.config.expandMode = mode;
-		this.root.dataset.diExpandMode = mode;
-		// 只在用户主动切换时写入 localStorage：setup 同步默认值不能烤进存储，
-		// 否则改配置里的默认展开方式对老访客永远不生效
-		if (persist) {
-			this.stored.expandMode = mode;
-			writeStored(this.stored);
-		}
-		this.syncActionState();
-		if (this.expandedState && !this.pointerNear()) this.collapse();
-	}
-
 	expand(animate = true): void {
 		if (!this.expandedState) {
 			this.expandedState = true;
@@ -1884,18 +2131,24 @@ export class DynamicIsland {
 			this.floorOn = {};
 			const [w, h] = this.targetSize();
 			this.root.dataset.diExpanded = "true";
-			this.compactA.to(0, 900, 1);
+			this.drive(this.compactA, 0, SPRING.compactShrink);
 			// 按压形变不 snap 清零：悬停展开触发时 poke 弹簧还在运动中（约 200ms <
 			// 其稳定时长），瞬间清零会让胶囊先跳一下再生长，非常突兀；改用与移出
 			// 回弹相同的欠阻尼释放，让压扁在玻璃生长的同时平滑松开
-			this.poke.to(0, 300, 0.22);
-			this.sw.to(w, animate ? 420 : 900, 0.62);
-			this.sh.to(h, animate ? 420 : 900, 0.62);
+			this.drive(this.poke, 0, SPRING.release);
+			if (animate) {
+				this.drive(this.sw, w, SPRING.expand);
+				this.drive(this.sh, h, SPRING.expand);
+			} else {
+				this.sw.snap(w);
+				this.sh.snap(h);
+			}
 			this.contentA.snap(0);
 			this.updateTabSelection();
 			this.loadHeatmap();
 			this.syncSitesHeight();
-			this.syncBall();
+			// 面板要占掉岛下方那块：小层先收回去
+			this.updateFoot();
 			this.kick();
 			// 热力图入场扫描改到 tick 的内容显现帧同步触发：格子钉在起始帧时整层
 			// 还不可见，无论弹簧多快到位都不会出现「先看见格子、再消失重扫」的闪烁
@@ -1908,20 +2161,20 @@ export class DynamicIsland {
 		this.expandedState = false;
 		// 清掉悬停计时器：否则 needsFrames() 会一直为真，帧循环空转
 		this.outSince = null;
-		this.hoverSince = null;
 		// 目录子列表不在这里收：收起只是把岛缩回胶囊，重新展开还要停在同一个分组
 		this.root.dataset.diExpanded = "false";
-		this.contentA.snap(0);
-		// 对齐 wisland _tick 的 compact_a.to(1, 420, 1.0)：胶囊收拢时内容稍慢浮现更柔和
-		this.compactA.to(1, 420, 1);
+		// 展开内容跟着形状淡出，不再瞬间消失
+		this.drive(this.contentA, 0, SPRING.compactShrink);
+		this.drive(this.compactA, 1, SPRING.compactGrow);
 		this.collapseWeek();
 		this.hideTooltip();
 		this.resetSites();
 		const [w, h] = this.compactSize();
-		this.sw.to(w, 460, 0.64);
-		this.sh.to(h, 460, 0.64);
+		this.drive(this.sw, w, SPRING.collapse);
+		this.drive(this.sh, h, SPRING.collapse);
 		this.syncFace();
-		this.syncBall();
+		// 收起后仍然停在正文中段的话，小层要重新伸出来
+		this.updateFoot();
 		this.kick();
 	}
 
@@ -1949,8 +2202,8 @@ export class DynamicIsland {
 		}
 		// 所有面板共用同一套视口尺寸，切页只换内容，不改卡片大小
 		const [w, h] = this.targetSize();
-		this.sw.to(w, 440, 0.6);
-		this.sh.to(h, 440, 0.6);
+		this.drive(this.sw, w, SPRING.expand);
+		this.drive(this.sh, h, SPRING.expand);
 		this.kick();
 	}
 
@@ -2001,13 +2254,13 @@ export class DynamicIsland {
 		this.expandedState = false;
 		this.root.dataset.diExpanded = "false";
 		this.contentA.snap(0);
-		this.compactA.to(1, 500, 1);
+		this.drive(this.compactA, 1, SPRING.compactGrow);
 		const [w, h] = this.compactSize();
-		this.sw.to(w, 300, 0.55);
-		this.sh.to(h, 300, 0.55);
+		this.drive(this.sw, w, SPRING.collapse);
+		this.drive(this.sh, h, SPRING.collapse);
 		this.mode = "drag";
-		// 拖拽期间停掉球内轮播，落边后再按新形态启动
-		this.syncBall();
+		// 拖拽中不挂小层：抓起来的是本体，下面那块跟着走会很怪
+		this.updateFoot();
 		// 弹簧起点对齐抓取中心，避免切入拖拽瞬间跳一下
 		this.fx.snap(grabCenter.x);
 		this.fy.snap(grabCenter.y);
@@ -2019,13 +2272,28 @@ export class DynamicIsland {
 		this.root.classList.remove("is-dragging");
 		const center: Point = { x: this.fx.x, y: this.fy.x };
 		const [w, h] = this.compactSize();
-		const body: Rect = { x: center.x - w / 2, y: center.y - h / 2, w, h };
-		const gaps: Record<Edge, number> = {
-			top: body.y - 0,
-			bottom: this.viewportHeight() + 1 - (body.y + body.h),
-			left: body.x - 0,
-			right: this.viewportWidth() + 1 - (body.x + body.w),
+		const gapsAt = (at: Point): Record<Edge, number> => {
+			const body: Rect = { x: at.x - w / 2, y: at.y - h / 2, w, h };
+			return {
+				top: body.y - 0,
+				bottom: this.viewportHeight() + 1 - (body.y + body.h),
+				left: body.x - 0,
+				right: this.viewportWidth() + 1 - (body.x + body.w),
+			};
 		};
+		// 吸附哪条边、落在边的哪个位置，按指针松手的地方算，而不是本体此刻的位置：
+		// 本体由弹簧跟随指针，甩动时会落后几十到上百像素，按本体算落点会偏短，
+		// 甩得快一点还会把甩向侧边的岛判回原来那条边。
+		// 指针已经离开窗口（被挪到视口外的哨兵位置）时没有可用的松手点，退回本体位置
+		const pointer = this.pointer;
+		const aim: Point =
+			pointer.x > -1000 && pointer.y > -1000
+				? {
+						x: pointer.x + this.dragOffsetPoint.x,
+						y: pointer.y + this.dragOffsetPoint.y,
+					}
+				: center;
+		const gaps = gapsAt(aim);
 		const weights: Record<Edge, number> = {
 			top: 1,
 			bottom: 1,
@@ -2036,10 +2304,11 @@ export class DynamicIsland {
 			gaps[key] * weights[key] < gaps[best] * weights[best] ? key : best,
 		);
 		this.edge = edge;
-		// 落边切换收起形态：侧边圆球 / 水平胶囊；内容立即切换，尺寸保留一段短过渡
+		// 落边后收起尺寸可能变（换了横竖、页面类型或播放状态）：两个方向都按小层放大走，
+		// 长条方向带过冲（拉过头再弹回），条宽方向的过冲会被本体轮廓吃掉，不会把条压得过细
 		const [cw, ch] = this.compactSize();
-		this.sw.to(cw, 320, 0.62);
-		this.sh.to(ch, 320, 0.62);
+		this.drive(this.sw, cw, SPRING.compactGrow);
+		this.drive(this.sh, ch, SPRING.compactGrow);
 		const horiz = isHorizontal(edge);
 		const along0 = horiz ? center.x : center.y;
 		const vAlong = horiz ? this.fx.v : this.fy.v;
@@ -2054,14 +2323,20 @@ export class DynamicIsland {
 		this.along.snap(along0);
 		this.along.v = vAlong;
 		const range = this.alongRange(edge, cw, ch);
-		this.along.to(clamp(along0, range[0], range[1]), 240, 0.74);
-		this.gap.snap(Math.max(-4, gaps[edge]));
+		// 落点是松手的位置；间隙仍从本体此刻的真实位置起算，吸附过程连续、不会先跳一下
+		this.drive(
+			this.along,
+			clamp(horiz ? aim.x : aim.y, range[0], range[1]),
+			SPRING.trail,
+		);
+		this.gap.snap(Math.max(-4, gapsAt(center)[edge]));
 		this.gap.v = -vToward;
-		this.gap.to(0, 300, 0.38);
+		this.drive(this.gap, 0, SPRING.drop);
 		this.mode = "snap";
 		if (this.neckEdge && this.neckEdge !== edge) this.breakNeck();
 		this.syncFace();
-		this.syncBall();
+		this.updateFoot();
+		this.beginTurn();
 		this.kick();
 	}
 
@@ -2128,10 +2403,6 @@ export class DynamicIsland {
 		);
 	}
 
-	private pointerNear(): boolean {
-		return this.inBody(this.pointer);
-	}
-
 	private pokeDepth(point: Point): number {
 		const body = this.currentBody();
 		const nx = (point.x - (body.x + body.w / 2)) / Math.max(1, body.w / 2);
@@ -2149,9 +2420,11 @@ export class DynamicIsland {
 
 	private needsFrames(): boolean {
 		if (this.mode !== "anchored" || this.drips.length > 0) return true;
+		// 横竖转场的淡出 / 换向 / 淡入按时间推进，转场没结束前帧循环不能停
+		if (this.turnStartedAt !== null) return true;
 		// 悬停展开 / 移出收起的倒计时必须继续推进：
 		// 展开态弹簧静止后若直接停帧，鼠标停在原处就永远等不到收起。
-		if (this.outSince !== null || this.hoverSince !== null) return true;
+		if (this.outSince !== null) return true;
 		for (const spring of [
 			this.sw,
 			this.sh,
@@ -2163,6 +2436,8 @@ export class DynamicIsland {
 			this.contentA,
 			this.compactA,
 			this.poke,
+			this.foot,
+			this.footSpread,
 		]) {
 			if (!spring.rest) return true;
 		}
@@ -2175,20 +2450,17 @@ export class DynamicIsland {
 		this.last = now;
 
 		if (this.mode === "drag") {
-			this.fx.to(this.pointer.x + this.dragOffsetPoint.x);
-			this.fy.to(this.pointer.y + this.dragOffsetPoint.y);
+			this.drive(this.fx, this.pointer.x + this.dragOffsetPoint.x, SPRING.lead);
+			this.drive(this.fy, this.pointer.y + this.dragOffsetPoint.y, SPRING.lead);
 		}
 
 		if (this.expandedState) {
 			const [w, h] = this.targetSize();
-			// 形状长到接近目标后才显示内容：避免内容先于玻璃底出现
-			if (
-				this.sh.x >= h - 1 &&
-				this.sw.x >= w - 1 &&
-				this.contentA.target < 1
-			) {
+			// 形状长到接近目标才让内容淡入：内容跟着形状走，不会先于玻璃底出现
+			const grown = w > 0 && h > 0 ? Math.min(this.sw.x / w, this.sh.x / h) : 0;
+			if (grown >= CONTENT_REVEAL && this.contentA.target < 1) {
 				this.contentA.snap(0);
-				this.contentA.to(1, 700, 1);
+				this.drive(this.contentA, 1, SPRING.compactGrow);
 				// 此刻右栏才真正撑开，站点浮层要按最终高度重算
 				this.syncSitesHeight();
 				// 重放面板入场过渡：is-active 在 expand() 时已加上，但整层当时还不可见，
@@ -2218,6 +2490,8 @@ export class DynamicIsland {
 			this.contentA,
 			this.compactA,
 			this.poke,
+			this.foot,
+			this.footSpread,
 		];
 		for (const spring of springs) spring.step(dt);
 		if (this.expandedState) {
@@ -2258,7 +2532,7 @@ export class DynamicIsland {
 			this.mode = "anchored";
 			this.dockedAt = (performance.now() - this.startedAt) / 1000;
 			// poke 在 beginDrag 里清成了 0，落位后按指针位置重新压入，避免第一帧直接跳到目标值
-			this.poke.to(this.pokeDepth(this.pointer), 260, 0.75);
+			this.drive(this.poke, this.pokeDepth(this.pointer), SPRING.press);
 			const range = this.alongRange(this.edge, this.sw.target, this.sh.target);
 			this.config.pos =
 				(this.along.x - range[0]) / Math.max(1, range[1] - range[0]);
@@ -2269,15 +2543,18 @@ export class DynamicIsland {
 			// 液桥在 snap 阶段（gap < JOIN）就已经长满，这里只把它补到 1。
 			// 重放 snap(0) 会让贴边轮廓掉回普通圆角矩形：顶边两侧的内凹圆角先缩回、
 			// 几帧后再长出来，落位后看起来就是「顶边闪一下」
-			this.neckS.to(1, 520, 1);
-			// 换边后收起尺寸可能从水平胶囊变成侧边圆球，落位时同步弹簧目标
+			this.neckS.to(1);
+			// 落位后重新判定小层：拖到上下边时它该回来了
+			this.updateFoot();
+			// 拖拽途中换了页面类型 / 播放状态时收起尺寸会变，落位时同步弹簧目标。
+			// 目标没变就不重设：横竖互换的过冲回弹还在进行，重设弹簧参数会把它打断
 			const [cw, ch] = this.compactSize();
-			this.sw.to(cw, 220, 0.6);
-			this.sh.to(ch, 220, 0.6);
+			if (this.sw.target !== cw) this.driveCompact(this.sw, cw);
+			if (this.sh.target !== ch) this.driveCompact(this.sh, ch);
 			this.syncFace();
-			this.syncBall();
 		}
 
+		this.updateTurn(now);
 		this.updateHoverState(now);
 		this.render();
 		this.updateMusicPeak(dt, now);
@@ -2294,19 +2571,10 @@ export class DynamicIsland {
 		const inside = this.inBody(this.pointer) && !this.playHovering();
 		if (inside) {
 			this.outSince = null;
-			// 只有悬停展开模式会因停留而自动展开；点击展开模式只认显式点击
-			if (!this.expandedState && this.config.expandMode === "hover") {
-				if (this.hoverSince === null) this.hoverSince = now;
-				else if (now - this.hoverSince >= HOVER_EXPAND_MS) {
-					this.hoverSince = null;
-					this.expand();
-				}
-			}
 			return;
 		}
-		this.hoverSince = null;
 		if (!this.expandedState) return;
-		// 两种模式统一：鼠标移出本体就回缩成胶囊，不必再去点面板外面
+		// 鼠标移出本体就回缩成胶囊，不必再去点面板外面
 		if (this.outSince === null) this.outSince = now;
 		else if (now - this.outSince >= COLLAPSE_DELAY_MS) {
 			this.outSince = null;
@@ -2451,7 +2719,6 @@ export class DynamicIsland {
 		let bodyH = h;
 		let bodyCenter = center;
 		let radii: Radii;
-		const sideBallShape = !this.expandedState && !isHorizontal(this.edge);
 
 		if (this.mode === "anchored") {
 			const pk = clamp(this.poke.x, -0.5, 1.2);
@@ -2500,7 +2767,7 @@ export class DynamicIsland {
 			if (this.neckEdge === null && g < JOIN) {
 				this.neckEdge = this.edge;
 				this.neckS.snap(0);
-				this.neckS.to(1, 520, 1);
+				this.neckS.to(1);
 			}
 		} else {
 			bodyCenter = center;
@@ -2526,7 +2793,7 @@ export class DynamicIsland {
 				if (near.gap < JOIN) {
 					this.neckEdge = near.edge;
 					this.neckS.snap(0);
-					this.neckS.to(1, 520, 1);
+					this.neckS.to(1);
 				}
 			}
 		}
@@ -2539,17 +2806,13 @@ export class DynamicIsland {
 		};
 		this.renderedBody = body;
 
-		// 侧边收起态是整圆球；水平贴边仍按原来的 ≤30px 圆角
-		const baseR = sideBallShape
-			? Math.min(bodyW, bodyH) / 2
-			: this.expandedState || bodyH > 60
+		// 收起态按 ≤30px 圆角的胶囊（条宽 44px 时即两端半圆），竖向长条与横向同一套
+		const baseR =
+			this.expandedState || bodyH > 60
 				? Math.min(30, bodyH / 2, bodyW / 2)
 				: Math.min(bodyH / 2, bodyW / 2, 30);
 		const time = (performance.now() - this.startedAt) / 1000;
-		// 侧边球加大贴边过渡半径，把平边/直径压短，避免看起来像椭圆胶囊
-		let fillet = sideBallShape
-			? Math.max(FILLET, COLLAPSED_SIDE_SIZE * 0.31)
-			: FILLET;
+		let fillet = FILLET;
 		if (this.mode === "anchored" && !this.expandedState && !this.reduceMotion) {
 			// 相位从贴边那一帧起算：按绝对时间算的话，切换瞬间会随相位跳最多 0.9px
 			fillet *= 1 + 0.07 * Math.sin((time - this.dockedAt) * 1.7);
@@ -2641,6 +2904,35 @@ export class DynamicIsland {
 		const shouldDeform =
 			!this.reduceMotion && (speed > 30 || playing || poking);
 
+		// 阶梯小层：两只脚（返回 / 分类）各自按内容定宽，整对居中在岛下方。
+		// 宽度不是一次性到位：spread 从窄口撑到满宽（允许一点过冲），所以是「往两边扩」再落下
+		const footHoriz = isHorizontal(this.edge);
+		const footDepth = clamp(this.foot.x, 0, FOOT_DEPTH + 16);
+		const spread = clamp(this.footSpread.x, 0, 1.03);
+		const footCenter = footHoriz ? body.x + bodyW / 2 : body.y + bodyH / 2;
+		// +2px 余量：宽度正好等于文字时，亚像素取整会让分类末尾被省略号吃掉
+		const backW = clamp((this.footW.back || FOOT_BACK_W) + 2, 52, 150);
+		const catW = clamp((this.footW.cat || FOOT_CAT_W) + 2, 44, 190);
+		// 两只脚的「内侧」贴着中间那道缝不动，只往各自外侧长：
+		// 缝宽全程不变（两条内凹圆角始终相切），看起来才是整层往两边扩，而不是两块先分开再合拢
+		const backU1 = footCenter - FOOT_GAP / 2;
+		const catU0 = footCenter + FOOT_GAP / 2;
+		const spreadW = (width: number): number =>
+			lerp(Math.max(30, width * 0.6), width, spread);
+		const footRects = [
+			{ u0: backU1 - spreadW(backW), u1: backU1 },
+			{ u0: catU0, u1: catU0 + spreadW(catW) },
+		];
+		const feet =
+			footDepth > 0.5
+				? footRects.map((rect) => ({
+						...rect,
+						depth: footDepth,
+						radius: FOOT_RADIUS,
+						fillet: FOOT_FILLET,
+					}))
+				: undefined;
+
 		let path: string;
 		const outlinePts = unifiedEdge
 			? attachedOutlinePoints(
@@ -2651,6 +2943,7 @@ export class DynamicIsland {
 					fillet,
 					neckStrength,
 					4,
+					feet,
 				)
 			: unitedPts;
 		if (outlinePts) {
@@ -2723,6 +3016,40 @@ export class DynamicIsland {
 			"viewBox",
 			`0 0 ${this.viewportWidth()} ${this.viewportHeight()}`,
 		);
+		// 两只脚的位置 / 尺寸 / 透明度逐帧写入；内容跟着深度一起显现，收起时先淡掉
+		const footOpacity = smooth(clamp(footDepth / FOOT_DEPTH, 0, 1));
+		const placeFoot = (
+			el: HTMLElement | null,
+			rect: { u0: number; u1: number },
+		): void => {
+			if (!el) return;
+			if (footHoriz) {
+				el.style.left = `${rect.u0.toFixed(2)}px`;
+				el.style.top = `${(this.edge === "top" ? body.y + bodyH : body.y - footDepth).toFixed(2)}px`;
+				el.style.width = `${(rect.u1 - rect.u0).toFixed(2)}px`;
+				el.style.height = `${footDepth.toFixed(2)}px`;
+			} else {
+				el.style.left = `${(this.edge === "left" ? body.x + bodyW : body.x - footDepth).toFixed(2)}px`;
+				el.style.top = `${rect.u0.toFixed(2)}px`;
+				el.style.width = `${footDepth.toFixed(2)}px`;
+				el.style.height = `${(rect.u1 - rect.u0).toFixed(2)}px`;
+			}
+			el.style.opacity = footOpacity.toFixed(3);
+			el.style.setProperty("--di-foot-in", footOpacity.toFixed(3));
+		};
+		placeFoot(this.footBackEl, footRects[0]);
+		placeFoot(this.footCatEl, footRects[1]);
+		// 只有真正伸出时才接受点击 / 焦点，收起过程里也不抢事件
+		const footVisible = footDepth > 1;
+		if (footVisible !== this.footVisible) {
+			this.footVisible = footVisible;
+			this.root.dataset.diFootOpen = footVisible ? "true" : "false";
+			for (const el of [this.footBackEl, this.footCatEl]) {
+				if (!el) continue;
+				el.toggleAttribute("inert", !footVisible);
+				el.setAttribute("aria-hidden", footVisible ? "false" : "true");
+			}
+		}
 		const contentA = easeOut(clamp(this.contentA.x, 0, 1));
 		const compactA = easeOut(clamp(this.compactA.x, 0, 1));
 		this.content.style.left = `${body.x}px`;
@@ -2768,6 +3095,8 @@ export class DynamicIsland {
 		if (this.menuSelectedIndex >= 0) {
 			this.placeMenuIconBox(this.menuItems[this.menuSelectedIndex]);
 		}
+		// 横竖转场中：收起内容按目标尺寸固定（换向前后会变一次），不跟着本体伸缩
+		if (this.turnStartedAt !== null) this.syncFaceSize();
 	}
 
 	// ---------------------------------------------------------------- 热力图
@@ -3204,13 +3533,12 @@ export class DynamicIsland {
 	private destroy(): void {
 		this.abort.abort();
 		this.cancelMenuSwitch();
-		this.stopBallCycle();
+		this.endTurn();
 		this.resizeObserver?.disconnect();
 		for (const unsub of this.musicUnsub) unsub();
 		this.musicUnsub = [];
 		if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
 		this.cancelMenuIconAnimations();
-		this.stopFaceTimer();
 		this.cancelTooltipFrames();
 		if (this.raf) cancelAnimationFrame(this.raf);
 		this.raf = 0;

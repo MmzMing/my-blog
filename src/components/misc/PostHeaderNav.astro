@@ -18,7 +18,8 @@ const backHref = category?.trim()
 ---
 
 {/* 标题上一层：只有箭头 + 「返回」，整行靠左。
-    直接落在归档（带上当前分类的筛选），不再劫持成 history.back() */}
+    href 是兜底：带当前分类筛选的归档。灵动岛常驻脚本会在有站内上一页时
+    改成真正的 history.back()，所以从归档 / 文章列表进来就退回原处 */}
 <nav class="post-nav" aria-label={i18n(I18nKey.archive)}>
   <a
     class="post-nav__back"

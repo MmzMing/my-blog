@@ -40,6 +40,45 @@ export function isHorizontal(edge: Edge): boolean {
 	return edge === "top" || edge === "bottom";
 }
 
+/**
+ * 弹簧调参：响应时长（秒）+ 阻尼比。
+ *
+ * 与参考站同一套数学：ω = 2π / response，k = ω²，c = 2ζω。
+ * step() 对刚度 / 阻尼按 1/240 秒子步积分，两种写法只差一次换算，手感完全等价；
+ * 用响应时长描述「多久到位」，比刚度数值更直观。
+ */
+export interface SpringTuning {
+	/** 振荡周期（秒）：越小越急 */
+	response: number;
+	/** 阻尼比：< 1 带回弹，1 临界阻尼，> 1 过阻尼 */
+	ratio: number;
+}
+
+/**
+ * 灵动岛统一弹簧预设。改这里就能整体调速，业务代码不再各自写刚度数值。
+ * 换算见 SpringTuning 注释。
+ */
+export const SPRING = {
+	/** 展开：胶囊长成面板 */
+	expand: { response: 0.5, ratio: 0.7 },
+	/** 收起：面板缩回胶囊 */
+	collapse: { response: 0.42, ratio: 0.88 },
+	/** 小层放大：切页 / 切歌后的尺寸变化与内容层浮现 */
+	compactGrow: { response: 0.5, ratio: 0.72 },
+	/** 小层收拢：内容层淡出、落位后的尺寸修正 */
+	compactShrink: { response: 0.32, ratio: 0.95 },
+	/** 面板下坠：本体向吸附边归位 */
+	drop: { response: 0.4, ratio: 0.55 },
+	/** 胶囊前缘：跟随指针时先到的一侧 */
+	lead: { response: 0.24, ratio: 0.8 },
+	/** 胶囊后缘：松手后沿吸附边落位 */
+	trail: { response: 0.44, ratio: 0.86 },
+	/** 按压：压扁，临界阻尼不带过冲 */
+	press: { response: 0.16, ratio: 1 },
+	/** 松开：回弹，欠阻尼 */
+	release: { response: 0.42, ratio: 0.45 },
+} as const satisfies Record<string, SpringTuning>;
+
 /** 阻尼弹簧，ratio < 1 时带弹性回弹；step 内部按 1/240 子步积分保证稳定。 */
 export class Spring {
 	x: number;
@@ -49,25 +88,40 @@ export class Spring {
 	c: number;
 	eps: number;
 
-	constructor(value = 0, stiffness = 300, ratio = 0.8, eps = 0.05) {
+	/** 刚度写法：保留给小形象等少量滤镜级弹簧 */
+	constructor(value?: number, stiffness?: number, ratio?: number, eps?: number);
+	/** 响应时长写法：第三个参数是静止阈值 */
+	constructor(value: number, tuning: SpringTuning, eps?: number);
+	constructor(
+		value = 0,
+		stiffnessOrTuning: number | SpringTuning = 300,
+		ratioOrEps = 0.8,
+		eps = 0.05,
+	) {
 		this.x = value;
 		this.target = value;
-		this.k = stiffness;
-		this.c = 2 * ratio * Math.sqrt(stiffness);
-		this.eps = eps;
-	}
-
-	tune(stiffness: number, ratio: number): void {
-		this.k = stiffness;
-		this.c = 2 * ratio * Math.sqrt(stiffness);
-	}
-
-	to(target: number, stiffness?: number, ratio?: number): void {
-		this.target = target;
-		if (stiffness !== undefined) {
-			const currentRatio = this.c / (2 * Math.sqrt(this.k));
-			this.tune(stiffness, ratio ?? currentRatio);
+		this.k = 0;
+		this.c = 0;
+		this.eps = 0.05;
+		if (typeof stiffnessOrTuning === "number") {
+			this.eps = eps;
+			this.k = stiffnessOrTuning;
+			this.c = 2 * ratioOrEps * Math.sqrt(stiffnessOrTuning);
+		} else {
+			this.eps = ratioOrEps;
+			this.tune(stiffnessOrTuning);
 		}
+	}
+
+	tune(tuning: SpringTuning): void {
+		const omega = (Math.PI * 2) / tuning.response;
+		this.k = omega * omega;
+		this.c = 2 * tuning.ratio * omega;
+	}
+
+	to(target: number, tuning?: SpringTuning): void {
+		this.target = target;
+		if (tuning) this.tune(tuning);
 	}
 
 	snap(value: number): void {
@@ -479,9 +533,29 @@ export interface Drip {
 }
 
 /**
+ * 从本体远侧伸出的一只「脚」：按内容定宽，与本体交接处用内凹圆角过渡。
+ * 可以有多只（文章页就是「返回」「分类」两只），沿边方向按 u 排开。
+ * depth 为当前伸出深度（0 = 没有脚），控制器用弹簧驱动它。
+ */
+export interface IslandFoot {
+	/** 沿边方向的起止位置，与本体同一个 u 坐标 */
+	u0: number;
+	u1: number;
+	/** 当前伸出深度 */
+	depth: number;
+	/** 脚远离本体一侧的圆角 */
+	radius: number;
+	/** 与本体交接处的内凹圆角 */
+	fillet: number;
+}
+
+/**
  * 贴边形态并集轮廓的**采样点集**。与 wisland 一致：先在点集上做形变，
  * 再由 polyPathD 生成一条闭合路径——这样形变与并集不会错位，也没有内缝。
  * 采样顺序：边缘左 -> 边缘右 -> 右内凹 -> 右侧 -> 底圆角 -> 底边 -> 左圆角 -> 左侧 -> 左内凹。
+ *
+ * 带 feet 时底边在每只脚的两侧各让出一段，逐只绕脚一圈再回到底边，
+ * 交接处是内凹圆角，整条轮廓依然只有一圈。
  */
 export function attachedOutlinePoints(
 	edge: Edge,
@@ -490,7 +564,8 @@ export function attachedOutlinePoints(
 	baseRadius: number,
 	fillet: number,
 	strength: number,
-	step = 4,
+	sampling = 4,
+	feet?: IslandFoot[],
 ): Point[] {
 	const m = edgeMap(edge, line);
 	const horiz = isHorizontal(edge);
@@ -507,7 +582,7 @@ export function attachedOutlinePoints(
 	const pts: Point[] = [];
 
 	const seg = (x0: number, y0: number, x1: number, y1: number): void => {
-		const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
+		const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / sampling));
 		for (let i = 0; i < n; i++) {
 			const t = i / n;
 			pts.push(m(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
@@ -521,7 +596,7 @@ export function attachedOutlinePoints(
 	): void => {
 		const n = Math.max(
 			3,
-			Math.ceil((Math.abs(p3[0] - p0[0]) + Math.abs(p3[1] - p0[1])) / step),
+			Math.ceil((Math.abs(p3[0] - p0[0]) + Math.abs(p3[1] - p0[1])) / sampling),
 		);
 		for (let i = 0; i < n; i++) {
 			const t = i / n;
@@ -541,7 +616,7 @@ export function attachedOutlinePoints(
 		}
 	};
 	const arc = (cu: number, cv: number, radius: number, a0: number): void => {
-		const n = Math.max(2, Math.ceil((radius * Math.PI) / 2 / step));
+		const n = Math.max(2, Math.ceil((radius * Math.PI) / 2 / sampling));
 		for (let i = 0; i < n; i++) {
 			const a = a0 + ((Math.PI / 2) * i) / n;
 			pts.push(m(cu + radius * Math.cos(a), cv + radius * Math.sin(a)));
@@ -561,7 +636,49 @@ export function attachedOutlinePoints(
 	// 右侧 + 右下圆角 + 底边 + 左下圆角 + 左侧
 	seg(u1, ym, u1, D - r);
 	arc(u1 - r, D - r, r, 0);
-	seg(u1 - r, D, u0 + r, D);
+	// 底边：每只脚都把这一段切开，绕脚一圈再回到直线段（从右往左走）。
+	// 脚的竖边要落在底边的直线段内（不能挤进底角圆角），两只脚之间也要留出排布余量
+	let cursor = u1 - r;
+	const feetList = (feet ?? [])
+		.filter((foot) => foot.depth > 0.5)
+		.sort((a, b) => b.u1 - a.u1);
+	for (const foot of feetList) {
+		const depth = Math.max(0, foot.depth);
+		const halfW = (foot.u1 - foot.u0) / 2;
+		if (halfW < 8) continue;
+		const fr = clamp(foot.radius, 0, Math.min(halfW, depth) / 2);
+		const ff = Math.max(
+			0,
+			Math.min(foot.fillet, halfW, depth, cursor - foot.u1, foot.u0 - (u0 + r)),
+		);
+		if (ff <= 0.5) continue;
+		const fu1 = foot.u1;
+		const fu0 = foot.u0;
+		// 两只脚贴得很近时，底边这一小段会缩成 0 长；照样推点会和下一段起点重合，
+		// Catmull-Rom 在重合点会掰出尖刺（两只脚中间那条「手指」），必须跳过
+		if (cursor - (fu1 + ff) > 0.05) seg(cursor, D, fu1 + ff, D);
+		// 右下内凹：底边 -> 脚右侧（圆心落在拐角外侧，交界处因此是凹的）
+		cubic(
+			[fu1 + ff, D],
+			[fu1 + ff * (1 - K), D],
+			[fu1, D + ff * (1 - K)],
+			[fu1, D + ff],
+		);
+		seg(fu1, D + ff, fu1, D + depth - fr);
+		arc(fu1 - fr, D + depth - fr, fr, 0);
+		seg(fu1 - fr, D + depth, fu0 + fr, D + depth);
+		arc(fu0 + fr, D + depth - fr, fr, Math.PI / 2);
+		seg(fu0, D + depth - fr, fu0, D + ff);
+		// 左下内凹：脚左侧 -> 底边
+		cubic(
+			[fu0, D + ff],
+			[fu0, D + ff * (1 - K)],
+			[fu0 - ff * (1 - K), D],
+			[fu0 - ff, D],
+		);
+		cursor = fu0 - ff;
+	}
+	if (cursor - (u0 + r) > 0.05) seg(cursor, D, u0 + r, D);
 	arc(u0 + r, D - r, r, Math.PI / 2);
 	seg(u0, D - r, u0, ym);
 	// 左内凹圆角：本体左上角 -> 宽口

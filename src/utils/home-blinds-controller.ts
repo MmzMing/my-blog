@@ -6,6 +6,7 @@ import {
 import { startBlindsImageRail } from "@/utils/home-blinds-image-rail-controller";
 import { startBlindsMarquee } from "@/utils/home-blinds-marquee-controller";
 import { requestScrollTriggerRefresh } from "@/utils/scroll-trigger-refresh";
+import { scrollConsumedBy } from "@/utils/scroll-utils";
 
 type Gsap = typeof import("gsap")["gsap"];
 type ScrollTriggerPlugin = typeof import("gsap/ScrollTrigger")["ScrollTrigger"];
@@ -718,6 +719,7 @@ function setupScenes(
 			if (
 				event.ctrlKey ||
 				!event.cancelable ||
+				scrollConsumedBy(event.target) ||
 				(event.target instanceof Node && stands.contains(event.target))
 			)
 				return;

@@ -8,6 +8,7 @@ import {
 } from "@/utils/home-hero-motion";
 import { initHomeHeroRain } from "@/utils/home-hero-rain";
 import { requestScrollTriggerRefresh } from "@/utils/scroll-trigger-refresh";
+import { scrollConsumedBy } from "@/utils/scroll-utils";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -956,6 +957,8 @@ export function mountHomeHero(): () => void {
 		}
 
 		const handleWheel = (event: WheelEvent) => {
+			// 指针停在可滚列表（歌单、站点浮层、导航菜单）上时，这一下归列表消化
+			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
 				event.preventDefault();
 				return;
@@ -978,6 +981,8 @@ export function mountHomeHero(): () => void {
 		};
 
 		const handleTouchMove = (event: TouchEvent) => {
+			// 触点落在可滚列表里，纵向滑动同样交给列表
+			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
 				event.preventDefault();
 				return;
