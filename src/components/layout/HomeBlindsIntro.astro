@@ -1,0 +1,227 @@
+---
+import Icon from "@components/common/Icon.astro";
+import type {
+	HomeBlindsIntroConfig,
+	HomeBlindsTimelineItem,
+} from "@/types/config";
+
+interface Props {
+	intro: HomeBlindsIntroConfig;
+	timeline: HomeBlindsTimelineItem[];
+}
+
+const { intro, timeline: timelineConfig } = Astro.props;
+
+/** `{JAVA}` 标记高亮词；其余文字按「英文词组 / 单个汉字 / 空白 / 标点」切词 */
+const KEY_PATTERN = /\{([^{}]+)\}/gu;
+const WORD_PATTERN = /[A-Za-z0-9][A-Za-z0-9+.#-]*|[\u4e00-\u9fff]|\s+|[\s\S]/gu;
+
+type IntroToken = { text: string; key: boolean };
+
+function tokenize(text: string): IntroToken[] {
+	const tokens: IntroToken[] = [];
+	let cursor = 0;
+	const pushText = (value: string): void => {
+		for (const match of value.matchAll(WORD_PATTERN)) {
+			tokens.push({ text: match[0], key: false });
+		}
+	};
+	for (const match of text.matchAll(KEY_PATTERN)) {
+		const index = match.index ?? 0;
+		if (index > cursor) pushText(text.slice(cursor, index));
+		tokens.push({ text: match[1], key: true });
+		cursor = index + match[0].length;
+	}
+	if (cursor < text.length) pushText(text.slice(cursor));
+	return tokens;
+}
+
+const tokens = tokenize(intro.text);
+const keywords = tokens
+	.filter((token) => token.key)
+	.map((token) => token.text.trim())
+	.filter((token) => token.length > 0);
+// 两半之间的空隙就是图片出生的位置：偶数条时正好落在中间两行之间
+const split = Math.ceil(keywords.length / 2);
+const timeline = timelineConfig
+	.filter((item) => item.label.trim().length > 0 || item.year.trim().length > 0)
+	.map((item, index) => ({
+		...item,
+		// 左右轮询：偶数条在左，奇数条在右
+		side: index % 2 === 0 ? "left" : "right",
+	}));
+const skillOf = (word: string) => intro.skills[word];
+---
+
+<div class="home-blinds-intro" data-home-blinds-intro>
+	<!-- 两侧时间轴：每次只显示一条，按顺序在左右边缘轮询 -->
+	<div class="home-blinds-intro__timeline" data-intro-timeline aria-hidden="true">
+		<div class="home-blinds-intro__timeline-track" data-intro-timeline-track>
+			{
+				timeline.map((item, index) => (
+					<div
+						class="home-blinds-intro__timeline-item"
+						data-intro-timeline-item
+						data-side={item.side}
+						style={`--intro-slot:${index}`}
+					>
+						<span class="home-blinds-intro__timeline-label">{item.label}</span>
+						<span class="home-blinds-intro__timeline-year">{item.year}</span>
+					</div>
+				))
+			}
+		</div>
+	</div>
+
+	<!-- 正文固定不动：普通词逐个消失，剩下的高亮词飞向中央列表 -->
+	<div class="home-blinds-intro__statement" data-intro-statement>
+		<p class="home-blinds-intro__paragraph" data-intro-paragraph>
+			{
+				tokens.map((token) => {
+					const skill = token.key ? skillOf(token.text.trim()) : undefined;
+					return token.key ? (
+						<span
+							class="home-blinds-intro__word home-blinds-intro__word--key"
+							data-intro-key
+							style={skill ? `--skill-color:${skill.color}` : undefined}
+						>
+							{skill && (
+								<Icon
+									name={skill.icon}
+									class="home-blinds-intro__skill-icon"
+									aria-hidden="true"
+								/>
+							)}
+							{token.text}
+						</span>
+					) : (
+						<span class="home-blinds-intro__word" data-intro-word>
+							{token.text}
+						</span>
+					);
+				})
+			}
+		</p>
+	</div>
+
+	<!-- 技术栈列表：高亮词飞抵后换成这里的两半列表，图片从两半之间的空隙长出 -->
+	<div class="home-blinds-intro__list" data-intro-list>
+		<ul class="home-blinds-intro__half" data-intro-half="above">
+			{
+				keywords.slice(0, split).map((word) => {
+					const skill = skillOf(word);
+					return (
+						<li
+							class="home-blinds-intro__item"
+							data-intro-item
+							style={skill ? `--skill-color:${skill.color}` : undefined}
+						>
+							{skill && (
+								<Icon
+									name={skill.icon}
+									class="home-blinds-intro__skill-icon"
+									aria-hidden="true"
+								/>
+							)}
+							<span class="home-blinds-intro__item-text">{word}</span>
+						</li>
+					);
+				})
+			}
+		</ul>
+		<ul class="home-blinds-intro__half" data-intro-half="below">
+			{
+				keywords.slice(split).map((word) => {
+					const skill = skillOf(word);
+					return (
+						<li
+							class="home-blinds-intro__item"
+							data-intro-item
+							style={skill ? `--skill-color:${skill.color}` : undefined}
+						>
+							{skill && (
+								<Icon
+									name={skill.icon}
+									class="home-blinds-intro__skill-icon"
+									aria-hidden="true"
+								/>
+							)}
+							<span class="home-blinds-intro__item-text">{word}</span>
+						</li>
+					);
+				})
+			}
+		</ul>
+	</div>
+
+	<!-- 量尺寸用的横向行：技术栈最终缩到这里排成一行，放不下会自动换行 -->
+	<div class="home-blinds-intro__rows" data-intro-rows aria-hidden="true">
+		<div class="home-blinds-intro__row" data-intro-row="above">
+			{
+				keywords.slice(0, split).map((word) => {
+					const skill = skillOf(word);
+					return (
+						<span
+							class="home-blinds-intro__row-word"
+							data-intro-row-word
+							style={skill ? `--skill-color:${skill.color}` : undefined}
+						>
+							{skill && (
+								<Icon
+									name={skill.icon}
+									class="home-blinds-intro__skill-icon"
+									aria-hidden="true"
+								/>
+							)}
+							{word}
+						</span>
+					);
+				})
+			}
+		</div>
+		<div class="home-blinds-intro__row" data-intro-row="below">
+			{
+				keywords.slice(split).map((word) => {
+					const skill = skillOf(word);
+					return (
+						<span
+							class="home-blinds-intro__row-word"
+							data-intro-row-word
+							style={skill ? `--skill-color:${skill.color}` : undefined}
+						>
+							{skill && (
+								<Icon
+									name={skill.icon}
+									class="home-blinds-intro__skill-icon"
+									aria-hidden="true"
+								/>
+							)}
+							{word}
+						</span>
+					);
+				})
+			}
+		</div>
+	</div>
+
+	<!-- 图片放大后贴着图片弹入的批注气泡，每个左侧带一个 Q 形编号 -->
+	{
+		intro.aside.length > 0 && (
+			<>
+				{intro.aside.map((item, index) => (
+					<span
+						class="home-blinds-intro__aside"
+						data-intro-aside
+						data-side={item.side}
+						aria-hidden="true"
+					>
+						<span class="home-blinds-intro__aside-note" aria-hidden="true">
+							{index + 1}
+						</span>
+						{item.text}
+					</span>
+				))}
+			</>
+		)
+	}
+</div>

@@ -192,6 +192,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.4.15
         version: 2.4.15
+      '@iconify-json/andrsrxn':
+        specifier: ^1.2.6
+        version: 1.2.6
       '@iconify-json/mdi':
         specifier: ^1.2.3
         version: 1.2.3
@@ -1395,6 +1398,9 @@ packages:
 
   '@fontsource-variable/jetbrains-mono@5.3.0':
     resolution: {integrity: sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw==}
+
+  '@iconify-json/andrsrxn@1.2.6':
+    resolution: {integrity: sha512-ibuZ04Jqqe8JyPGMS33YvQW83Y0CcPGn901O9m/oozJnEFL552XLLoMbQJy2P8bTa7MAqo4g82vckJlVHR6Sjg==}
 
   '@iconify-json/fa7-brands@1.2.4':
     resolution: {integrity: sha512-60acXyxhQl1lddBH5YGzfQLkzlP9jqNcblFmgel7lJpgsVx/4QmrXAL90ARb8XhHX7dFMGRDmlqER9mq8aaz2g==}
@@ -7749,6 +7755,10 @@ snapshots:
   '@fancyapps/ui@6.1.14': {}
 
   '@fontsource-variable/jetbrains-mono@5.3.0': {}
+
+  '@iconify-json/andrsrxn@1.2.6':
+    dependencies:
+      '@iconify/types': 2.0.0
 
   '@iconify-json/fa7-brands@1.2.4':
     dependencies:

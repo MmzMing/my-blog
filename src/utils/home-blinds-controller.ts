@@ -12,16 +12,8 @@ type Gsap = typeof import("gsap")["gsap"];
 type ScrollTriggerPlugin = typeof import("gsap/ScrollTrigger")["ScrollTrigger"];
 type ScrollTriggerInstance = ReturnType<ScrollTriggerPlugin["create"]>;
 type GsapTimeline = ReturnType<Gsap["timeline"]>;
-type GsapTween = ReturnType<Gsap["to"]>;
 
 type HomeBlindsRuntimeConfig = {
-	reveal: {
-		headline: {
-			enterDuration: number;
-			messageHold: number;
-			messageFlipDuration: number;
-		};
-	};
 	scenes: {
 		sceneCount: number;
 		bubbleMessages: BubbleMessage[];
@@ -50,13 +42,43 @@ const REVEAL_CATCH_UP_DURATION = 1.02;
 const STAGE_MIN_DURATION = 0.14;
 /* 一次跨度再大也在这个时长内收尾，减速曲线前段本来就快，不必拖长 */
 const STAGE_MAX_DURATION = 0.62;
-const ENTRY_END = 0.54;
-const HEADLINE_START = 0.2;
-const GLASS_OPEN_START = 0.56;
-const GLASS_OPEN_END = 0.79;
-const SHRINK_START = 0.8;
-const PHOTO_HANDOFF = 0.97;
-const PAPER_START = 0.83;
+/* 第一幕滚动区间（0～1 对应「遮罩揭开 → 图片交给首张明信片」）：
+   遮罩退场 → 正文逐词消失、技术栈飞入列表 →
+   图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进明信片图框。 */
+const ENTRY_END = 0.08;
+/** 站点数据交接后的磨砂百叶揭示：横条从下往上错峰打开 */
+const GLASS_OPEN_START = 0.08;
+const GLASS_OPEN_END = 0.2;
+const INTRO_START = 0.26;
+const INTRO_END = 0.54;
+const LINE_START = 0.56;
+const LINE_END = 0.62;
+const OPEN_START = 0.62;
+const OPEN_END = 0.74;
+/** 竖向扩张到 1/3、左右「以 / 及」入场时，技术栈就开始缩成横排 */
+const ROW_START = 0.66;
+const ROW_END = 0.8;
+/** 留一小段静止区间，等全部字就位后再统一退场，避免末尾抖动 */
+const EXIT_START = 0.88;
+const EXIT_END = 0.93;
+const SETTLE_START = 0.94;
+const SETTLE_END = 0.98;
+const PHOTO_HANDOFF = 0.99;
+const PAPER_START = 0.94;
+/** 图片开始时的水平细条高度（px） */
+const IMAGE_STRIP_HEIGHT = 3;
+/** hero 照片实际约 58vw，图片按这个宽度展开，完整原图不裁切 */
+const HERO_WIDTH_SHARE = 0.58;
+const HERO_HEIGHT_SHARE = 0.86;
+/** 横排文字与图片边缘保持的固定间距（px），图片长高时跟着一起走 */
+const ROW_EDGE_GAP = 20;
+/** 技术栈退场时朝图片方向掉落的距离（px） */
+const TEXT_EXIT_DISTANCE = 84;
+/** 左右 AI/绘图弹入 / 收向图片的距离（px） */
+const SIDE_ENTER_DISTANCE = 96;
+const SIDE_EXIT_DISTANCE = 140;
+/** 技术栈两半被图片推到上下两侧时，与图片边缘保留的呼吸缝（px） */
+const INTRO_PUSH_GAP = 26;
 const SCENES_INTRO_SHARE = 0.18;
 const SCENES_OUTRO_START = 0.82;
 // 给成形和收场留出独立的播放时间，即使一次滚轮事件跨过整段也能按顺序跟上。
@@ -75,9 +97,6 @@ const SWAY_SPRING = 125;
    原来是 11（≈0.49），收尾会反向多摆一下，看着像卡片在抖 */
 const SWAY_DAMPING = 15;
 const SWAY_RELEASE_DELAY = 48;
-/** 视差起始缩放：上下各留出 (1.18 - 1) / 2 = 9% 的位移余量，位移期间不露边 */
-const BACKGROUND_ENTER_SCALE = 1.18;
-const BACKGROUND_ENTER_TRAVEL = 0.075;
 let activeRoot: HTMLElement | null = null;
 let activeCleanup: (() => void) | null = null;
 let bootGeneration = 0;
@@ -99,11 +118,19 @@ function smoothstep(value: number) {
 	return value * value * (3 - 2 * value);
 }
 
+/** 轻微过冲的弹跳曲线，给左右 AI/绘图做丝滑入场 */
+function easeOutBack(value: number): number {
+	const c1 = 1.70158;
+	const c3 = c1 + 1;
+	const x = clamp(value, 0, 1);
+	return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
+}
+
 function progressBetween(value: number, start: number, end: number): number {
 	return clamp((value - start) / (end - start), 0, 1);
 }
 
-/** 让同一块遮罩在左边缘串起各横条，磨砂只需一个滤镜。 */
+/** 让同一块遮罩在左边缘串起各横条，整层只需一个 clip-path。 */
 function renderShutter(element: HTMLElement, progress: number): void {
 	element.style.visibility = progress === 1 ? "hidden" : "visible";
 	if (progress === 0 || progress === 1) {
@@ -187,10 +214,10 @@ function createSceneCaption(gsap: Gsap, card: HTMLElement): GsapTimeline {
 		.fromTo(note, hidden, shown, 0.23);
 }
 
-/** 百叶、明信片和页脚共用同一段滚动，场地由 sticky 固定在原来的文档流中。 */
+/** 第一幕、明信片墙和页脚共用同一段滚动，场地由 sticky 固定在原来的文档流中。 */
 function setupScenes(
 	context: SetupContext,
-	setHeadlineVisible: (visible: boolean) => void,
+	intro: IntroController,
 ): () => void {
 	const { root, gsap, ScrollTrigger, config, signal } = context;
 	const section = selectRequired<HTMLElement>(
@@ -212,7 +239,7 @@ function setupScenes(
 		"[data-blinds-entry-shutter]",
 	);
 	const glass = selectRequired<HTMLElement>(stage, "[data-reveal-glass]");
-	const headline = selectRequired<HTMLElement>(stage, "[data-headline-window]");
+	const backdrop = selectRequired<HTMLElement>(stage, "[data-blinds-backdrop]");
 	const scenes = Array.from(
 		section.querySelectorAll<HTMLElement>("[data-home-blinds-scene]"),
 		collectScene,
@@ -254,7 +281,6 @@ function setupScenes(
 		messages: config.scenes.bubbleMessages,
 		signal,
 	});
-	const shrinkEase = gsap.parseEase("power2.inOut");
 	const stageMotion = { progress: 0 };
 	let stageTarget = 0;
 	let isInView = false;
@@ -334,7 +360,11 @@ function setupScenes(
 		photoY: 0,
 		photoWidth: 0,
 		photoHeight: 0,
-		photoScale: 1,
+		viewportScale: 0,
+		gapY: 0,
+		bandWidth: 0,
+		heroWidth: 0,
+		heroHeight: 0,
 		outroOffsetY: 0,
 		step: 0,
 	};
@@ -344,6 +374,30 @@ function setupScenes(
 		sizes.stageWidth = stageBounds.width;
 		sizes.stageHeight = stageBounds.height;
 		sizes.viewportHeight = viewportBounds.height;
+
+		// 完整图片放大到 hero 拼图宽度；先写 CSS 变量，横排量尺寸时才拿到正确落位
+		const naturalW = portalImage.naturalWidth || 16;
+		const naturalH = portalImage.naturalHeight || 9;
+		const heroScale = Math.min(
+			(sizes.stageWidth * HERO_WIDTH_SHARE) / naturalW,
+			(sizes.stageHeight * HERO_HEIGHT_SHARE) / naturalH,
+		);
+		sizes.heroWidth = naturalW * heroScale;
+		sizes.heroHeight = naturalH * heroScale;
+		stage.style.setProperty(
+			"--home-blinds-hero-half",
+			`${sizes.heroHeight / 2}px`,
+		);
+
+		const gapY = intro.measure();
+		sizes.gapY = gapY;
+		// 横向一次展开到位：之后只做垂直扩张，不再改变宽度
+		sizes.bandWidth = sizes.heroWidth;
+		stage.style.setProperty(
+			"--home-blinds-band-half",
+			`${sizes.bandWidth / 2}px`,
+		);
+		stage.style.setProperty("--home-blinds-gap-y", `${sizes.gapY}px`);
 		// 卡的局部定位不随挂卡摆动变化。保留分数像素，切换两张图时边缘才能重合。
 		const frame = getComputedStyle(first.photo);
 		const card = getComputedStyle(first.card);
@@ -376,17 +430,12 @@ function setupScenes(
 
 		const { naturalWidth, naturalHeight } = portalImage;
 		if (!naturalWidth || !naturalHeight) return;
-		const viewportScale = Math.max(
+		sizes.viewportScale = Math.max(
 			sizes.stageWidth / naturalWidth,
 			sizes.stageHeight / naturalHeight,
 		);
-		const photoScale = Math.max(
-			sizes.photoWidth / naturalWidth,
-			sizes.photoHeight / naturalHeight,
-		);
-		sizes.photoScale = photoScale / viewportScale;
-		portalImage.style.width = `${naturalWidth * viewportScale}px`;
-		portalImage.style.height = `${naturalHeight * viewportScale}px`;
+		portalImage.style.width = `${naturalWidth * sizes.viewportScale}px`;
+		portalImage.style.height = `${naturalHeight * sizes.viewportScale}px`;
 	};
 
 	const images = [portalImage, first.photo.querySelector("img")].filter(
@@ -439,36 +488,83 @@ function setupScenes(
 		}
 	};
 
+	/** 把过渡图片裁到指定矩形；图片本身始终按「覆盖该矩形」重新缩放 */
+	const renderPortal = (
+		width: number,
+		height: number,
+		centerX: number,
+		centerY: number,
+	): void => {
+		const visible = width > 1 && height > 0.5;
+		portal.style.visibility = visible ? "visible" : "hidden";
+		if (!visible) return;
+		const left = clamp(centerX - width / 2, 0, sizes.stageWidth);
+		const right = clamp(centerX + width / 2, 0, sizes.stageWidth);
+		const top = clamp(centerY - height / 2, 0, sizes.stageHeight);
+		const bottom = clamp(centerY + height / 2, 0, sizes.stageHeight);
+		portal.style.clipPath = `inset(${top}px ${sizes.stageWidth - right}px ${sizes.stageHeight - bottom}px ${left}px)`;
+		const { naturalWidth, naturalHeight } = portalImage;
+		if (!naturalWidth || !naturalHeight || sizes.viewportScale <= 0) {
+			portalImage.style.transform = "translate(-50%, -50%)";
+			return;
+		}
+		const scale = Math.max(
+			width / (naturalWidth * sizes.viewportScale),
+			height / (naturalHeight * sizes.viewportScale),
+		);
+		portalImage.style.transform = `translate(-50%, -50%) translate(${centerX - sizes.stageWidth / 2}px, ${centerY - sizes.stageHeight / 2}px) scale(${scale})`;
+	};
+
+	/**
+	 * 第一幕：图片先从两半列表的缝隙里一次性横向展开到最终宽度，
+	 * 之后只做垂直扩张，长到完整 hero 图片时左右「以 / 及」退场；
+	 * 技术栈随后缩成图片上下的两行，最后所有字朝图片掉落，图片再收进明信片。
+	 */
 	const renderBackdrop = (progress: number): void => {
 		const entry = progressBetween(progress, 0, ENTRY_END);
 		const opening = progressBetween(progress, GLASS_OPEN_START, GLASS_OPEN_END);
-		const crop = shrinkEase(
-			progressBetween(progress, SHRINK_START, PHOTO_HANDOFF),
-		);
 		renderShutter(entryShutter, entry);
 		renderShutter(glass, opening);
 
-		const headlineExit = smoothstep(opening);
-		headline.style.opacity = String(1 - headlineExit);
-		headline.style.visibility = opening === 1 ? "hidden" : "visible";
-		headline.style.transform = `translateY(${-38 * headlineExit}%)`;
+		// 纸面出现前把纯色底让开，下方 sticky 的首张明信片才能接上
+		const backdropOpacity =
+			1 - smoothstep(progressBetween(progress, EXIT_START, PAPER_START + 0.01));
+		backdrop.style.opacity = String(backdropOpacity);
+		backdrop.style.visibility = backdropOpacity > 0 ? "visible" : "hidden";
 
-		const parallax = 1 - smoothstep(entry);
-		const scale =
-			1 +
-			(BACKGROUND_ENTER_SCALE - 1) * parallax +
-			(sizes.photoScale - 1) * crop;
-		const x = sizes.photoX * crop;
-		const targetY = sizes.photoY + viewportTop;
-		const y =
-			sizes.stageHeight * BACKGROUND_ENTER_TRAVEL * parallax + targetY * crop;
-		portalImage.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})`;
-		const insetX = (sizes.stageWidth - sizes.photoWidth) / 2;
-		const insetY = (sizes.stageHeight - sizes.photoHeight) / 2;
-		portal.style.clipPath =
-			crop === 0
-				? "none"
-				: `inset(${(insetY + targetY) * crop}px ${(insetX - sizes.photoX) * crop}px ${(insetY - targetY) * crop}px ${(insetX + sizes.photoX) * crop}px)`;
+		const horizontal = smoothstep(
+			progressBetween(progress, LINE_START, LINE_END),
+		);
+		const open = smoothstep(progressBetween(progress, OPEN_START, OPEN_END));
+		const settle = smoothstep(
+			progressBetween(progress, SETTLE_START, SETTLE_END),
+		);
+
+		// 横向一次展开到位，纵向从细条长到完整 hero 图片（16:9 原图不裁切）
+		let width = sizes.heroWidth * horizontal;
+		let height = IMAGE_STRIP_HEIGHT * horizontal;
+		let centerX = sizes.stageWidth / 2;
+		let centerY = sizes.gapY;
+
+		if (open > 0) {
+			height += (sizes.heroHeight - height) * open;
+			centerY += (sizes.stageHeight / 2 - centerY) * open;
+		}
+		if (settle > 0) {
+			// photoY 是相对舞台中线的偏移，转成舞台内的绝对纵坐标再插值
+			const handoffY = sizes.stageHeight / 2 + sizes.photoY + viewportTop;
+			width += (sizes.photoWidth - width) * settle;
+			height += (sizes.photoHeight - height) * settle;
+			centerX += (sizes.stageWidth / 2 + sizes.photoX - centerX) * settle;
+			centerY += (handoffY - centerY) * settle;
+		}
+
+		renderPortal(width, height, centerX, centerY);
+		// 左右「以 / 及」「AI / 绘图」始终贴着当前图片边缘，收进明信片时也一起跟过去
+		stage.style.setProperty("--home-blinds-image-half", `${width / 2}px`);
+		stage.style.setProperty("--home-blinds-image-height", `${height}px`);
+		stage.style.setProperty("--home-blinds-image-center", `${centerY}px`);
+		intro.render(progress, centerY, height);
 	};
 
 	const renderDecoration = (position: number, outro: number): void => {
@@ -550,11 +646,9 @@ function setupScenes(
 				String(smoothstep(progressBetween(assembly, 0.4, 0.72))),
 			);
 			if (index === 0) {
-				// 纸面必须在图框交接（PHOTO_HANDOFF）之前收干净：
-				// 卡片放大后，残留的纸边会在缩放中变成一圈明显的深色框，
-				// 看着像画面在抖，所以让它跟着收缩一起快速归零。
+				// 纸面在图片收进图框时同步铺开，交接前完整露出
 				const paper = smoothstep(
-					progressBetween(position, SHRINK_START, SHRINK_START + 0.09),
+					progressBetween(position, PAPER_START, PHOTO_HANDOFF - 0.01),
 				);
 				scene.swing.style.setProperty("--scene-paper-reveal", String(paper));
 				scene.photo.style.visibility =
@@ -590,11 +684,6 @@ function setupScenes(
 		stage.style.opacity = showingBackdrop ? "1" : "0";
 		stage.style.visibility = showingBackdrop ? "visible" : "hidden";
 		if (showingBackdrop) renderBackdrop(position);
-		setHeadlineVisible(
-			showingBackdrop &&
-				position >= HEADLINE_START &&
-				position < GLASS_OPEN_END,
-		);
 		if (!isInView && !wasInView && !force) return;
 		wasInView = isInView;
 
@@ -639,9 +728,10 @@ function setupScenes(
 	const syncScroll = (trigger: ScrollTriggerInstance, settle = false): void => {
 		if (signal.aborted) return;
 		const scroll = window.scrollY;
-		galleryStart = trigger.start + sizes.stageHeight + sizes.viewportHeight;
+		// 第一幕占四屏：进入时一屏 + 粘滞后三屏，之后才是横向明信片墙
+		galleryStart = trigger.start + 3 * sizes.stageHeight + sizes.viewportHeight;
 		galleryEnd = trigger.end - sizes.viewportHeight;
-		// 一次跳过粘滞边界时，收缩照片也要跟上正在离场的卡片。
+		// 一次跳过粘滞边界时，过渡图片也要跟上正在离场的首张明信片。
 		viewportTop =
 			Math.max(0, galleryStart - sizes.viewportHeight - scroll) +
 			Math.min(0, galleryEnd - scroll);
@@ -661,8 +751,9 @@ function setupScenes(
 				(GALLERY_END - GALLERY_OUTRO_START) *
 					progressBetween(gallery, SCENES_OUTRO_START, 1);
 		}
+		// 图片没就位时先停在展开之前：正文和列表可以照常滚动，别让图片带着空底张开
 		if (isInView && pendingImages.size > 0)
-			target = Math.min(target, GLASS_OPEN_START);
+			target = Math.min(target, LINE_START);
 
 		if (target !== stageTarget) {
 			stageTarget = target;
@@ -764,6 +855,8 @@ function setupScenes(
 		stage.style.opacity = "0";
 		stage.style.visibility = "hidden";
 		stage.style.removeProperty("clip-path");
+		backdrop.style.opacity = "1";
+		backdrop.style.visibility = "visible";
 		for (const { card, swing } of scenes) {
 			card.style.visibility = "hidden";
 			swing.style.removeProperty("transform");
@@ -773,383 +866,305 @@ function setupScenes(
 	};
 }
 
+type IntroController = {
+	/** 量一次技术栈 FLIP 终点、横排终点与两侧时间轴行距，返回列表空隙中线 y */
+	measure: () => number;
+	render: (progress: number, imageCenter: number, imageHeight: number) => void;
+	destroy: () => void;
+};
+
 /**
- * 第一层入场标题，整段入场压在 enterDuration 内，按五幕推进：
- * ① 开场只有两半长条在中心拼成的一颗小方块，线条与圆环一概不在场；
- * ② 两半边放大边滑向两侧，到竖线处停住，标题从缝里显露，
- *    圆心准星（内圈+四向斜刻度）先在标题背后亮起；
- * ③ 长条在竖线位置原地缩没；中央刻度环自小放大转正，
- *    中缝横线带方块自中间往两侧摊开；
- * ④ 长条快缩没时两侧竖线就位并纵向长出；
- * ⑤ 落定后标题上移，第二层祝福语逐字翻入并循环。外层标题窗口随磨砂退场。
+ * 第一幕技术陈述：正文固定不动，普通词按阅读顺序逐个消失；
+ * 全部消失后，主题色技术栈从正文原位飞向中央列表（FLIP）。
+ * 图片张开后，两半列表被推向上下两侧；图片放大成 hero 尺寸时，
+ * 技术栈再缩成图片上下的两行横排，左右 AI/绘图从上下弹入，
+ * 最后所有字朝图片掉落退场。两侧时间轴按顺序在左右边缘轮询显示。
  */
-function setupHeadline(context: SetupContext) {
-	const { root, gsap, config, signal } = context;
-	const headline = selectRequired<HTMLElement>(root, "[data-blinds-headline]");
-	const stack = selectRequired<HTMLElement>(headline, "[data-headline-stack]");
-	const title = selectRequired<HTMLElement>(headline, "[data-headline-title]");
-	const ring = selectRequired<HTMLElement>(headline, "[data-headline-ring]");
-	const core = selectRequired<HTMLElement>(headline, "[data-headline-core]");
-	// 刻度环与圆心准星不同幕亮起，仅共用落定与销毁处理
-	const reticle = [ring, core];
-	const axisLeft = selectRequired<HTMLElement>(
-		headline,
-		'[data-headline-axis="left"]',
+function setupIntro(context: SetupContext): IntroController {
+	const { root, gsap } = context;
+	const intro = selectRequired<HTMLElement>(root, "[data-home-blinds-intro]");
+	const normalWords = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-word]"),
 	);
-	const axisRight = selectRequired<HTMLElement>(
-		headline,
-		'[data-headline-axis="right"]',
+	const keyWords = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-key]"),
 	);
-	const edges = Array.from(
-		headline.querySelectorAll<HTMLElement>("[data-headline-edge]"),
+	const list = selectRequired<HTMLElement>(intro, "[data-intro-list]");
+	const halves = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-half]"),
 	);
-	// 竖线的日期刻度层：随竖线一同淡入，但不参与纵向生长（避免文字被 scaleY 拉伸）
-	const edgeDates = Array.from(
-		headline.querySelectorAll<HTMLElement>("[data-headline-edge-dates]"),
+	const items = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-item]"),
 	);
-	const bands = Array.from(
-		headline.querySelectorAll<HTMLElement>("[data-headline-band]"),
+	const rowWords = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-row-word]"),
 	);
-	// 每条祝福语拆成逐字节点，换页时旧句翻出、新句翻入
-	const messages = Array.from(
-		headline.querySelectorAll<HTMLElement>("[data-headline-message]"),
-	).map((message) =>
-		Array.from(
-			message.querySelectorAll<HTMLElement>("[data-headline-message-char]"),
-		),
+	const timeline = selectRequired<HTMLElement>(intro, "[data-intro-timeline]");
+	const timelineTrack = selectRequired<HTMLElement>(
+		timeline,
+		"[data-intro-timeline-track]",
 	);
-	const { enterDuration, messageHold, messageFlipDuration } =
-		config.reveal.headline;
-	const enterSpan = Math.max(0.24, enterDuration);
-	const holdSpan = Math.max(0.6, messageHold);
-	const flipSpan = Math.max(0.24, messageFlipDuration);
-	/**
-	 * 换页节奏按配置总时长反算：逐字延迟累积出的尾巴也算进预算里，
-	 * 这样「旧句翻出 → 新句最后一字落位」的实际耗时正好等于 messageFlipDuration。
-	 */
-	const flipChars = messages.reduce(
-		(most, chars) => Math.max(most, chars.length),
-		1,
+	const timelineItems = Array.from(
+		timeline.querySelectorAll<HTMLElement>("[data-intro-timeline-item]"),
 	);
-	const flipStagger = Math.min(
-		0.03,
-		(flipSpan * 0.4) / Math.max(1, flipChars - 1),
+	const alsoLabels = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-intro-also]"),
 	);
-	const flipBudget = flipSpan - flipStagger * (flipChars - 1);
-	const flipOutSpan = flipBudget * 0.5;
-	const flipInDelay = flipBudget * 0.38;
-	const flipInSpan = flipBudget * 0.62;
+	const asideLabels = Array.from(
+		intro.querySelectorAll<HTMLElement>("[data-intro-aside]"),
+	);
 
-	let enter: GsapTimeline | null = null;
-	let flip: GsapTimeline | null = null;
-	let cycleCall: GsapTween | null = null;
-	let current = 0;
-	let played = false;
-	let awake = false;
-	let relayoutTimer: number | undefined;
+	// 每个技术栈从正文原位飞向列表终点的 FLIP 参数，量尺寸后重建
+	type KeyPlan = { dx: number; dy: number; scale: number };
+	// 列表条目缩向图片上下横排的落位；y 在渲染时按图片当前高度动态贴合
+	type RowPlan = {
+		targetX: number;
+		restX: number;
+		restY: number;
+		wordCenterInRow: number;
+		rowHeight: number;
+		scale: number;
+		direction: -1 | 1;
+	};
+	let keyPlans: KeyPlan[] = [];
+	let rowPlans: RowPlan[] = [];
+	let rowGap = 0;
+	let trackHeight = 0;
+	let renderedIntro = Number.NaN;
+
+	gsap.set(intro, { autoAlpha: 1 });
+	gsap.set(normalWords, { autoAlpha: 1 });
+	gsap.set(keyWords, { autoAlpha: 1, x: 0, y: 0, scale: 1 });
+	gsap.set(list, { autoAlpha: 0 });
 
 	/**
-	 * 长条全程只做 scaleX + x：外缘 origin 钉死在 CSS 的 band-inset 上。
-	 * 开场两半在中心拼成一颗小方块（blockScale / blockShift），
-	 * 滑到两侧竖线处（stopShift）正好长满（openScale，内缘恰退到标题半宽外），
-	 * 随后停在竖线位置原地缩没，全程不驻留。
+	 * 正文与技术栈共用一条时间轴：
+	 * ① 普通词按阅读顺序逐个消失（正文本身不移动）；
+	 * ② 剩下的技术栈从原位飞到列表终点，边飞边放大到列表字号；
+	 * ③ 飞抵后隐藏正文里的副本，换上静态列表。
 	 */
-	const measure = () => {
-		const bandWidth = bands[0]?.offsetWidth ?? 0;
-		const bandLeft = bands[0]?.offsetLeft ?? 0;
-		// 停驻点取两侧竖线的布局位：缩没时正好化进竖线里
-		const edgeLeft = edges[0]?.offsetLeft ?? window.innerWidth * 0.132;
-		const gapHalf = title.offsetWidth / 2 + window.innerWidth * 0.012;
-		const blockHalf = title.offsetWidth * 0.2;
-		return {
-			openScale:
-				bandWidth > 0
-					? clamp(1 - (gapHalf + edgeLeft - bandLeft) / bandWidth, 0.06, 0.98)
-					: 0.76,
-			blockScale:
-				bandWidth > 0 ? clamp(blockHalf / bandWidth, 0.04, 0.9) : 0.18,
-			// 小方块拼到正中所需的外缘平移量：50vw 减去长条外缘的布局位（offsetLeft）
-			blockShift: window.innerWidth / 2 - bandLeft - blockHalf,
-			// 停驻点：外缘滑到竖线位置即停
-			stopShift: edgeLeft - bandLeft,
-			// 入场时标题独占中线，落定后整栈上移让出第二层祝福语
-			titleY: -title.offsetHeight / 2,
-			stackY: -stack.offsetHeight / 2,
-		};
-	};
+	const motion = gsap.timeline({ paused: true });
+	motion
+		.to(
+			normalWords,
+			{
+				autoAlpha: 0,
+				scale: 0.58,
+				duration: 0.16,
+				stagger: { amount: 0.46, from: "start" },
+				ease: "power1.in",
+			},
+			0.02,
+		)
+		.to(
+			keyWords,
+			{
+				x: (index: number) => keyPlans[index]?.dx ?? 0,
+				y: (index: number) => keyPlans[index]?.dy ?? 0,
+				scale: (index: number) => keyPlans[index]?.scale ?? 1,
+				duration: 0.16,
+				stagger: 0.018,
+				ease: "power2.inOut",
+			},
+			0.66,
+		)
+		.set(keyWords, { autoAlpha: 0 }, 0.95)
+		.set(list, { autoAlpha: 1 }, 0.95);
+	motion.duration(1);
 
-	const stopCycle = () => {
-		cycleCall?.kill();
-		cycleCall = null;
-		flip?.kill();
-		flip = null;
-	};
+	const measure = (): number => {
+		// 先清掉上一轮 FLIP / 横排位移，否则量到的源位置会包含 transform
+		gsap.set(keyWords, { x: 0, y: 0, scale: 1 });
+		gsap.set(halves, { x: 0, y: 0 });
+		gsap.set(items, { x: 0, y: 0, scale: 1, opacity: 1 });
 
-	const scheduleNext = () => {
-		if (signal.aborted || messages.length < 2) return;
-		cycleCall?.kill();
-		cycleCall = gsap.delayedCall(holdSpan, advance);
-		if (!awake) cycleCall.pause();
-	};
+		const introRect = intro.getBoundingClientRect();
+		trackHeight = introRect.height;
+		const firstRow = timelineItems[0];
+		const secondRow = timelineItems[1];
+		rowGap =
+			firstRow && secondRow ? secondRow.offsetTop - firstRow.offsetTop : 0;
 
-	/** 祝福语换页：旧句逐字翻出，新句逐字翻入，循环到底再回第一条 */
-	function advance() {
-		if (signal.aborted) return;
-		const outgoing = messages[current];
-		current = (current + 1) % messages.length;
-		const incoming = messages[current];
-		// 只在翻页这段时间提升参与翻转的两句逐字节点，播完清成 auto；
-		// CSS 里不再常驻 will-change，避免祝福语条数一多就长期占住合成层
-		const flipping = [...outgoing, ...incoming];
-		flip?.kill();
-		flip = gsap
-			.timeline({
-				onStart: () => gsap.set(flipping, { willChange: "transform, opacity" }),
-				onComplete: () => {
-					gsap.set(flipping, { willChange: "auto" });
-					scheduleNext();
-				},
-			})
-			.to(
-				outgoing,
-				{
-					rotationX: -92,
-					autoAlpha: 0,
-					duration: flipOutSpan,
-					ease: "power2.in",
-					stagger: flipStagger,
-				},
-				0,
-			)
-			.fromTo(
-				incoming,
-				{ rotationX: 92, autoAlpha: 0 },
-				{
-					rotationX: 0,
-					autoAlpha: 1,
-					duration: flipInSpan,
-					ease: "power3.out",
-					stagger: flipStagger,
-				},
-				flipInDelay,
-			);
-		if (!awake) flip.pause();
-	}
+		// 图片从两半列表之间的空隙里长出
+		const above = halves[0]?.getBoundingClientRect();
+		const below = halves[1]?.getBoundingClientRect();
+		const gapY =
+			above && below
+				? (above.bottom + below.top) / 2 - introRect.top
+				: introRect.height / 2;
 
-	/** 入场前的初始态：两半长条在中心拼成一颗小方块，其余元素全部清场待命 */
-	const reset = () => {
-		const { titleY, blockScale, blockShift } = measure();
-		stopCycle();
-		enter?.kill();
-		enter = null;
-		played = false;
-		current = 0;
-		gsap.set(headline, { yPercent: 0, autoAlpha: 0 });
-		gsap.set(bands, {
-			x: (index: number) => (index === 0 ? blockShift : -blockShift),
-			scaleX: blockScale,
-		});
-		gsap.set(edges, { scaleY: 0, autoAlpha: 0 });
-		gsap.set(edgeDates, { autoAlpha: 0 });
-		gsap.set(axisLeft, { autoAlpha: 0, clipPath: "inset(0% 0% 0% 100%)" });
-		gsap.set(axisRight, { autoAlpha: 0, clipPath: "inset(0% 100% 0% 0%)" });
-		gsap.set(ring, { autoAlpha: 0, rotation: -90, scale: 0.6 });
-		gsap.set(core, { autoAlpha: 0 });
-		gsap.set(stack, { y: titleY });
-		for (const chars of messages) {
-			gsap.set(chars, { rotationX: 92, autoAlpha: 0 });
-		}
-	};
-
-	/**
-	 * 播完后遇到视口变化时直接落到终态重新对齐。
-	 * 标题窗的显隐由舞台进度决定，重新量尺寸只更新窗内布局。
-	 */
-	const settle = () => {
-		const { stackY } = measure();
-		enter?.kill();
-		enter = null;
-		stopCycle();
-		gsap.set(bands, { x: 0, scaleX: 0 });
-		gsap.set(edges, { x: 0, scaleY: 1, autoAlpha: 1 });
-		gsap.set(edgeDates, { autoAlpha: 1 });
-		gsap.set([axisLeft, axisRight], {
-			x: 0,
-			autoAlpha: 1,
-			clipPath: "inset(0% 0% 0% 0%)",
-		});
-		gsap.set(reticle, { autoAlpha: 1, rotation: 0, scale: 1 });
-		gsap.set(stack, { y: stackY });
-		for (let index = 0; index < messages.length; index += 1) {
-			gsap.set(
-				messages[index],
-				index === current
-					? { rotationX: 0, autoAlpha: 1 }
-					: { rotationX: 92, autoAlpha: 0 },
-			);
-		}
-		scheduleNext();
-	};
-
-	/** 入场只播一次；比例全部挂在 enterSpan 上，改配置即整体等比缩放 */
-	const play = () => {
-		if (played) return;
-		played = true;
-		const { openScale, blockScale, blockShift, stopShift, titleY, stackY } =
-			measure();
-		const span = enterSpan;
-		gsap.set(stack, { y: titleY });
-		gsap.set(bands, {
-			x: (index: number) => (index === 0 ? blockShift : -blockShift),
-			scaleX: blockScale,
+		keyPlans = keyWords.map((key, index) => {
+			const target = items[index];
+			if (!target) return { dx: 0, dy: 0, scale: 1 };
+			const sourceRect = key.getBoundingClientRect();
+			const targetRect = target.getBoundingClientRect();
+			const sourceSize = Number.parseFloat(getComputedStyle(key).fontSize);
+			const targetSize = Number.parseFloat(getComputedStyle(target).fontSize);
+			return {
+				dx:
+					targetRect.left +
+					targetRect.width / 2 -
+					(sourceRect.left + sourceRect.width / 2),
+				dy:
+					targetRect.top +
+					targetRect.height / 2 -
+					(sourceRect.top + sourceRect.height / 2),
+				scale: sourceSize > 0 ? targetSize / sourceSize : 1,
+			};
 		});
 
-		enter = gsap
-			.timeline({ onComplete: scheduleNext })
-			.set(headline, { yPercent: 0, autoAlpha: 1 }, 0)
-			// ① → ②：两半小方块边放大边滑向两侧，外缘滑到竖线位置时正好长满
-			.to(
-				bands,
-				{
-					x: (index: number) => (index === 0 ? stopShift : -stopShift),
-					scaleX: openScale,
-					duration: span * 0.32,
-					ease: "power2.in",
-				},
-				0,
-			)
-			// ②：缝开的路上圆心准星先一步亮到标题背后（刻度环此幕还不在场）
-			.to(
-				core,
-				{ autoAlpha: 1, duration: span * 0.26, ease: "power2.out" },
-				span * 0.08,
-			)
-			// ③：到竖线处即停住、不停顿，原地缩没；
-			// 刻度环自小放大转正，中缝横线带方块自中间往两侧摊开
-			.to(
-				bands,
-				{ scaleX: 0, duration: span * 0.28, ease: "power2.out" },
-				span * 0.32,
-			)
-			.to(
-				ring,
-				{
-					autoAlpha: 1,
-					rotation: 0,
+		rowPlans = items.map((item, index) => {
+			const target = rowWords[index];
+			if (!target)
+				return {
+					targetX: 0,
+					restX: 0,
+					restY: 0,
+					wordCenterInRow: 0,
+					rowHeight: 0,
 					scale: 1,
-					duration: span * 0.3,
-					ease: "power2.out",
-				},
-				span * 0.34,
-			)
-			.to(
-				[axisLeft, axisRight],
-				{
-					autoAlpha: 1,
-					clipPath: "inset(0% 0% 0% 0%)",
-					duration: span * 0.3,
-					ease: "power3.out",
-				},
-				span * 0.34,
-			)
-			// ④：长条快缩没时两侧竖线就位并纵向长出，日期刻度随之淡入
-			.to(
-				edges,
-				{
-					scaleY: 1,
-					autoAlpha: 1,
-					duration: span * 0.3,
-					ease: "power2.out",
-				},
-				span * 0.5,
-			)
-			.to(
-				edgeDates,
-				{ autoAlpha: 1, duration: span * 0.3, ease: "power2.out" },
-				span * 0.54,
-			)
-			// ⑤：入场落定后标题上移，第二层第一条祝福语逐字翻入
-			.to(stack, { y: stackY, duration: 0.46, ease: "power3.out" }, span + 0.06)
-			.fromTo(
-				messages[0] ?? [],
-				{ rotationX: 92, autoAlpha: 0 },
-				{
-					rotationX: 0,
-					autoAlpha: 1,
-					duration: flipInSpan,
-					ease: "power3.out",
-					stagger: flipStagger,
-				},
-				span + 0.18,
-			);
+					direction: 1,
+				};
+			const sourceRect = item.getBoundingClientRect();
+			const targetRect = target.getBoundingClientRect();
+			const sourceSize = Number.parseFloat(getComputedStyle(item).fontSize);
+			const targetSize = Number.parseFloat(getComputedStyle(target).fontSize);
+			const half = item.closest<HTMLElement>("[data-intro-half]");
+			const row = target.parentElement as HTMLElement | null;
+			return {
+				targetX: targetRect.left + targetRect.width / 2,
+				restX: sourceRect.left + sourceRect.width / 2,
+				restY: sourceRect.top + sourceRect.height / 2,
+				wordCenterInRow: target.offsetTop + target.offsetHeight / 2,
+				rowHeight: row?.offsetHeight ?? target.offsetHeight,
+				scale: sourceSize > 0 ? targetSize / sourceSize : 1,
+				direction: half?.dataset.introHalf === "above" ? -1 : 1,
+			};
+		});
+
+		motion.invalidate();
+		renderedIntro = Number.NaN;
+		return gapY;
 	};
 
-	/**
-	 * `awake` 表示标题区在视口内，决定入场补间该不该跑；
-	 * 祝福语的换页循环（cycleCall + flip）额外让开后台标签页，
-	 * 但可见性不参与入场与显隐判断，否则页面被判定不可见时标题会停在不可读状态。
-	 */
-	const applyAwake = () => {
-		const looping = awake && document.visibilityState === "visible";
-		if (enter && enter.progress() < 1) enter.paused(!awake);
-		if (flip && flip.progress() < 1) flip.paused(!looping);
-		if (cycleCall && cycleCall.progress() < 1) cycleCall.paused(!looping);
-	};
-
-	const setVisible = (visible: boolean): void => {
-		if (signal.aborted || awake === visible) return;
-		awake = visible;
-		applyAwake();
-		if (awake) play();
-	};
-
-	reset();
-	document.addEventListener("visibilitychange", applyAwake, { signal });
-
-	// 视口变化后重新量标题宽度：未播则复位起点，播完则直接落到终态重新对齐
-	const relayout = () => {
-		if (signal.aborted) return;
-		if (!played) {
-			reset();
-			return;
+	const render = (
+		progress: number,
+		imageCenter: number,
+		imageHeight: number,
+	): void => {
+		const text = progressBetween(progress, INTRO_START, INTRO_END);
+		if (text !== renderedIntro) {
+			renderedIntro = text;
+			motion.progress(text);
 		}
-		// 离屏或后台暂停的入场也尚未完成，不能因 fonts.ready 把它跳到终态。
-		if (enter && enter.progress() < 1) return;
-		settle();
+
+		// 两侧时间轴：整列从视口底部一路滑到顶部，只在经过中线附近时显形；
+		// 图片开始横向展开时整层退场
+		const timelineFade =
+			1 - smoothstep(progressBetween(progress, LINE_START, LINE_START + 0.03));
+		timeline.style.opacity = String(timelineFade);
+		const slots = Math.max(0, timelineItems.length - 1);
+		const travel = trackHeight + slots * rowGap;
+		timelineTrack.style.transform = `translate3d(0, ${-text * travel}px, 0)`;
+		for (const [index, item] of timelineItems.entries()) {
+			// 从视口底部升到顶部：只在上下边缘做短淡出，进入视口后保持清晰
+			const itemCenter =
+				trackHeight + index * rowGap - text * travel + item.offsetHeight / 2;
+			const edge = Math.max(24, trackHeight * 0.1);
+			const fade = clamp(
+				Math.min(itemCenter, trackHeight - itemCenter) / edge,
+				0,
+				1,
+			);
+			item.style.opacity = String(fade);
+		}
+
+		const open = smoothstep(progressBetween(progress, OPEN_START, OPEN_END));
+		const half = Math.max(0, imageHeight / 2);
+		const imageTop = imageCenter - half;
+		const imageBottom = imageCenter + half;
+
+		// 图片每长高一点，两半文字就往外让一点，始终贴在图片上下边缘之外
+		const push = half + INTRO_PUSH_GAP * open;
+		for (const half of halves) {
+			const direction = half.dataset.introHalf === "below" ? 1 : -1;
+			half.style.transform = `translate3d(0, ${direction * push}px, 0)`;
+		}
+
+		// 「以 / 及」：垂直张开到约 1/3 时模糊入场，等技术栈排成横排后再模糊滑出
+		const alsoIn = smoothstep(progressBetween(open, 0.28, 0.48));
+		const alsoOut = smoothstep(
+			progressBetween(progress, ROW_END, Math.min(1, ROW_END + 0.06)),
+		);
+		for (const label of alsoLabels) {
+			const isTopLeft = label.dataset.side === "top-left";
+			const slide = (isTopLeft ? -1 : 1) * 48 * alsoOut;
+			label.style.opacity = String(alsoIn * (1 - alsoOut));
+			label.style.filter = `blur(${(1 - alsoIn) * 16 + alsoOut * 16}px)`;
+			label.style.transform = `translate(${slide}px, ${slide}px) translateY(-50%)`;
+		}
+
+		// 技术栈从竖排缩向图片上下的两条横排；全部就位后逐字朝图片掉落退场
+		const row = smoothstep(progressBetween(progress, ROW_START, ROW_END));
+		const exit = progressBetween(progress, EXIT_START, EXIT_END);
+		for (const [index, item] of items.entries()) {
+			const plan = rowPlans[index];
+			if (!plan) continue;
+			// 横排贴着图片当前的上 / 下边缘，图片继续长高时文字跟着一起走
+			const rowTop =
+				plan.direction === -1
+					? imageTop - ROW_EDGE_GAP - plan.rowHeight
+					: imageBottom + ROW_EDGE_GAP;
+			const targetY = rowTop + plan.wordCenterInRow;
+			const sourceY = plan.restY + plan.direction * push;
+			const delay = (index % 3) * 0.16;
+			const itemExit = smoothstep(
+				progressBetween(exit, delay, Math.min(1, delay + 0.55)),
+			);
+			const dx = (plan.targetX - plan.restX) * row;
+			const dy = (targetY - sourceY) * row;
+			const exitY = -plan.direction * TEXT_EXIT_DISTANCE * itemExit;
+			const scale = 1 + (plan.scale - 1) * row;
+			item.style.transform = `translate3d(${dx}px, ${dy + exitY}px, 0) scale(${scale})`;
+			item.style.opacity = String(1 - itemExit);
+			item.style.setProperty("--row-capsule", String(row));
+		}
+
+		// 左右 AI / 绘图：左侧从上、右侧从下弹入，退场时一起收向图片
+		const asideEnter = clamp(
+			progressBetween(progress, OPEN_END, ROW_END),
+			0,
+			1,
+		);
+		const asideEase = easeOutBack(asideEnter);
+		const asideExit = smoothstep(
+			progressBetween(progress, EXIT_START, EXIT_END),
+		);
+		for (const label of asideLabels) {
+			const side = label.dataset.side;
+			const isLeftSide = side !== "right";
+			// 左上气泡从上方弹入，左下和右侧气泡从下方弹入
+			const startY =
+				side === "top-left" ? -SIDE_ENTER_DISTANCE : SIDE_ENTER_DISTANCE;
+			const y = (1 - asideEase) * startY;
+			const x = (isLeftSide ? 1 : -1) * SIDE_EXIT_DISTANCE * asideExit;
+			// easeOutBack 的过冲用来做 Q 弹：放大一点再回弹，退场时缩小消失
+			const scale = (0.55 + 0.45 * asideEase) * (1 - 0.18 * asideExit);
+			const rotate = (isLeftSide ? -5 : 5) * (1 - asideEase);
+			label.style.opacity = String(
+				clamp(asideEnter * 1.7, 0, 1) * (1 - asideExit),
+			);
+			label.style.transform = `translate(${x}px, ${y + 20 * asideExit}px) translateY(-50%) scale(${scale}) rotate(${rotate}deg)`;
+		}
 	};
-	window.addEventListener(
-		"resize",
-		() => {
-			window.clearTimeout(relayoutTimer);
-			relayoutTimer = window.setTimeout(relayout, 200);
-		},
-		{ signal },
-	);
-	// 断点重建会复用同一个 DOM，isConnected 不足以判断这次挂载是否还活着。
-	void document.fonts.ready.then(() => {
-		if (!signal.aborted && headline.isConnected) relayout();
-	});
 
 	const destroy = (): void => {
-		window.clearTimeout(relayoutTimer);
-		stopCycle();
-		enter?.kill();
-		enter = null;
-		gsap.killTweensOf([
-			headline,
-			stack,
-			...reticle,
-			axisLeft,
-			axisRight,
-			...edges,
-			...edgeDates,
-			...bands,
-			...messages.flat(),
-		]);
-		gsap.set(messages.flat(), { clearProps: "willChange" });
-		gsap.set(headline, { autoAlpha: 0 });
+		motion.kill();
+		gsap.killTweensOf([...normalWords, ...keyWords, ...items, ...halves]);
+		gsap.set(intro, { autoAlpha: 0 });
 	};
-	return { setVisible, destroy };
+
+	return { measure, render, destroy };
 }
 
 /** 固定且隐藏的图片不能依赖原生 lazy 的几何判断，改为观察正常文档流中的整层。 */
@@ -1218,14 +1233,20 @@ async function initializeHomeBlinds(root: HTMLElement, generation: number) {
 	};
 
 	try {
-		const headline = setupHeadline(context);
-		cleanups.push(headline.destroy);
-		cleanups.push(setupScenes(context, headline.setVisible));
+		const intro = setupIntro(context);
+		cleanups.push(intro.destroy);
+		cleanups.push(setupScenes(context, intro));
 		cleanups.push(setupStageImages(context));
 	} catch (error) {
 		teardown();
 		throw error;
 	}
+
+	// 字体替换会改变正文换行与列表行高，列表缝隙和图片几何都要重新量一次
+	void document.fonts.ready.then(() => {
+		if (!abortController.signal.aborted && root.isConnected)
+			requestScrollTriggerRefresh(ScrollTrigger);
+	});
 
 	root.dataset.homeBlindsReady = "ready";
 	// 与 hero 的 refresh 合并到同一帧：hero 是同步建 pin，这一层要等

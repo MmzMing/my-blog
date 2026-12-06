@@ -1,4 +1,5 @@
 ---
+import HomeBlindsIntro from "@components/layout/HomeBlindsIntro.astro";
 import HomeBlindsScene from "@components/layout/HomeBlindsScene.astro";
 import { commentConfig, homeConfig } from "@/config";
 import type { HomeBlindsSceneItem } from "@/types/config";
@@ -6,11 +7,6 @@ import type { HomeBlindsSceneItem } from "@/types/config";
 const config = homeConfig.homeBlinds;
 const background = config.reveal.backgroundImage;
 const isEnabled = config.enabled && Boolean(background);
-// 第一层入场标题：标题单行、祝福语单行，逐字拆分供翻转动效使用
-const headline = config.reveal.headline;
-const headlineMessages = headline.messages.filter(
-	(text) => text.trim().length > 0,
-);
 const sceneItems: HomeBlindsSceneItem[] = [
 	{
 		...config.scenes.composite,
@@ -45,13 +41,6 @@ const commentBubble = {
 	weight: Math.max(1, config.scenes.commentBubble.weight),
 };
 const runtimeConfig = {
-	reveal: {
-		headline: {
-			enterDuration: headline.enterDuration ?? 0.5,
-			messageHold: headline.messageHold ?? 2.6,
-			messageFlipDuration: headline.messageFlipDuration ?? 0.62,
-		},
-	},
 	scenes: {
 		sceneCount: sceneItems.length,
 		bubbleMessages,
@@ -67,7 +56,35 @@ const runtimeConfig = {
 	data-pagefind-ignore
 >
 	<div class="home-blinds__fixed-stage" data-blinds-stage aria-hidden="true">
-		<!-- 同一张图承接全屏揭示与收缩，收至首张明信片的图框再交接。 -->
+		<!-- 第一幕的纯色底：文字和图片都压在它上面，纸面出现前先淡出，
+		     把位置让给下方 sticky 的明信片墙。 -->
+		<div class="home-blinds__intro-backdrop" data-blinds-backdrop></div>
+
+		<!-- 图片背后的「以 / 及」：在图片下层，被图片自然盖住 1/3，不做裁切 -->
+		{
+			(config.reveal.intro.also.left.trim().length > 0 ||
+				config.reveal.intro.also.right.trim().length > 0) && (
+				<div class="home-blinds__also-layer" aria-hidden="true">
+					<span
+						class="home-blinds-intro__also"
+						data-intro-also
+						data-side="top-left"
+					>
+						{config.reveal.intro.also.left}
+					</span>
+					<span
+						class="home-blinds-intro__also"
+						data-intro-also
+						data-side="bottom-right"
+					>
+						{config.reveal.intro.also.right}
+					</span>
+				</div>
+			)
+		}
+
+		<!-- 第一幕展开的图片：从技术栈列表两半之间的缝隙里长出，
+		     最后收进首张明信片的图框再交接。 -->
 		<div class="home-blinds__portal" data-scenes-portal>
 			<img
 				class="home-blinds__portal-image"
@@ -78,90 +95,16 @@ const runtimeConfig = {
 			/>
 		</div>
 
-		<!-- 磨砂在标题下方，百叶开启时从同一张底图上露出清晰画面。 -->
+		<!-- 第一幕：技术站陈述 → 技术栈飞入列表 → 图片展开 -->
+		<HomeBlindsIntro
+			intro={config.reveal.intro}
+			timeline={config.reveal.timeline}
+		/>
+
+		<!-- 与页面同色的百叶：盖住第一幕，横条从下往上错峰揭开，保留站点数据交接的百叶揭示。 -->
 		<div class="home-blinds__reveal-glass" data-reveal-glass></div>
 
-		<!-- 入场标题：长条与标题同色，长条内缘退开时标题才「从背面」显露；
-		     长条固定在两侧后往外缩放消失，退场随整个揭示层一起上滑 -->
-		<div class="home-blinds__headline-window" data-headline-window>
-			<div class="home-blinds-headline" data-blinds-headline>
-				<span class="home-blinds-headline__ring" data-headline-ring></span>
-				<span class="home-blinds-headline__core" data-headline-core>
-					<span class="home-blinds-headline__core-ring"></span>
-					<!-- 四向刻度整组斜 45°，故单独套一层容器：外层的 rotation 归控制器 -->
-					<span class="home-blinds-headline__core-ticks">
-						<span class="home-blinds-headline__core-tick" data-core-tick="top"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="right"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="bottom"></span>
-						<span class="home-blinds-headline__core-tick" data-core-tick="left"></span>
-					</span>
-				</span>
-				<span class="home-blinds-headline__axis" data-headline-axis="left"></span>
-				<span class="home-blinds-headline__axis" data-headline-axis="right"></span>
-				<span class="home-blinds-headline__edge" data-headline-edge="left"></span>
-				<!-- 时间线日期刻度：装饰性 HUD 标记（年份 + 代号），随竖线一同淡入 -->
-				<span
-					class="home-blinds-headline__edge-dates"
-					data-headline-edge-dates="left"
-					aria-hidden="true"
-				>
-					<span class="home-blinds-headline__edge-date" data-edge-date="cross">
-						<span class="home-blinds-headline__edge-date-value">1983-3</span>
-						<span class="home-blinds-headline__edge-date-code">D</span>
-					</span>
-					<span class="home-blinds-headline__edge-date-dot" data-edge-date-dot>
-					</span>
-					<span class="home-blinds-headline__edge-date" data-edge-date="mark">
-						<span class="home-blinds-headline__edge-date-value">2035-5</span>
-						<span class="home-blinds-headline__edge-date-code">F</span>
-					</span>
-				</span>
-				<span class="home-blinds-headline__edge" data-headline-edge="right"></span>
-				<span
-					class="home-blinds-headline__edge-dates"
-					data-headline-edge-dates="right"
-					aria-hidden="true"
-				>
-					<span class="home-blinds-headline__edge-date" data-edge-date="cross">
-						<span class="home-blinds-headline__edge-date-value">1983-3</span>
-						<span class="home-blinds-headline__edge-date-code">D</span>
-					</span>
-					<span class="home-blinds-headline__edge-date-dot" data-edge-date-dot>
-					</span>
-					<span class="home-blinds-headline__edge-date" data-edge-date="mark">
-						<span class="home-blinds-headline__edge-date-value">2035-5</span>
-						<span class="home-blinds-headline__edge-date-code">F</span>
-					</span>
-				</span>
-
-				<div class="home-blinds-headline__stack" data-headline-stack>
-					<p class="home-blinds-headline__title" data-headline-title>
-						{headline.title}
-					</p>
-					<div class="home-blinds-headline__messages" data-headline-messages>
-						{
-							headlineMessages.map((text) => (
-								<p class="home-blinds-headline__message" data-headline-message>
-									{Array.from(text).map((char) => (
-										<span
-											class="home-blinds-headline__message-char"
-											data-headline-message-char
-										>
-											{char}
-										</span>
-									))}
-								</p>
-							))
-						}
-					</div>
-				</div>
-
-				<span class="home-blinds-headline__band" data-headline-band="left"></span>
-				<span class="home-blinds-headline__band" data-headline-band="right"></span>
-			</div>
-		</div>
-
-		<!-- 导览底色分成横条，滚动时从下往上错峰露出揭示层。 -->
+		<!-- 导览底色分成横条，滚动时从下往上错峰露出第一幕。 -->
 		<div class="home-blinds__entry-shutter" data-blinds-entry-shutter></div>
 	</div>
 

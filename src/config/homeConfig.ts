@@ -55,8 +55,8 @@ export const homeConfig: HomeConfig = {
 			},
 			intro: {
 				direction: "站点专研方向Java后端、前端、Agent和Python",
-				hobby: "热衷于制作没人用的小组件和收集的AI绘画画师串",
-				bio: "白天处理业务代码，空下来折腾AI和博客",
+				hobby: "站长也是一位养鱼人，有共同爱好大佬可以关注一下哦",
+				bio: "站点纯Vibe Coding，博文也是大多数由AI总结",
 			},
 		},
 		// 左下角角色的想法气泡：首次出现自动冒第一句，之后点击角色逐句弹出，末句后从头循环
@@ -89,15 +89,50 @@ export const homeConfig: HomeConfig = {
 		enabled: true,
 		reveal: {
 			backgroundImage: "/assets/images/home-blinds/act1/1.webp",
-			// 长条横移揭示的入场标题：标题单行显示（版式按 4 字排），
-			// 祝福语单行显示（版式按 5 字排），可自由增减条数
-			headline: {
-				title: "祝愿各位",
-				messages: ["夜路有星光", "岁岁皆欢愉", "所念皆星河", "版本无回滚"],
-				enterDuration: 0.6,
-				messageHold: 2.6,
-				messageFlipDuration: 0.75,
+			// 第一幕：介绍个人技术站的正文。花括号包裹的词会以主题色高亮，
+			// 普通词随滚动逐个消失，剩下的技术栈词再飞向中央列表；花括号内不要换行。
+			intro: {
+				text: "最早学的是 {JAVA}，后来顺手会一点 {DOCKER}，为了做全栈又开始碰 {VUE}。上班写得最多的却是几百行又长又臭的 {MYSQL}，维护起来像考古，改一行都怕把线上送走。今年 AI 跑得太快，2026 年的 {AI AGENT} 发展得实在不讲道理，最后只能被迫补 {PYTHON}。技术栈越学越杂，头发越来越少。",
+				// 技术栈图标与胶囊主色，键名与正文高亮词一致
+				skills: {
+					JAVA: { icon: "fa7-brands:java", color: "#e76f51" },
+					DOCKER: { icon: "fa7-brands:docker", color: "#2496ed" },
+					VUE: { icon: "fa7-brands:vuejs", color: "#42b883" },
+					MYSQL: { icon: "material-symbols:database", color: "#00758f" },
+					"AI AGENT": {
+						icon: "andrsrxn:agent",
+						color: "#14b8a6",
+					},
+					PYTHON: { icon: "fa7-brands:python", color: "#3776ab" },
+				},
+				// 图片垂直展开时左上角的「以」、右下角的「及」
+				also: { left: "以", right: "及" },
+				// 图片放大后贴着图片弹入的三个批注气泡
+				aside: [
+					{ text: "还染上了AI绘图", side: "top-left" },
+					{ text: "佬，KKT，球画师串😍", side: "bottom-left" },
+					{
+						text: "佬，有原图吗，怎么画得如此美味👍",
+						side: "right",
+					},
+				],
 			},
+			// 第一幕两侧时间轴（与正文配置分开）：按年份轮询展示技术栈学习路线，
+			// 随滚动从视口底部滑到顶部，可自由增减条数
+			timeline: [
+				{
+					label: "JAVA 全家桶",
+					year: "2024 · Redis / Spring / MongoDB / Oracle",
+				},
+				{
+					label: "VUE 前端",
+					year: "2025 · Vue / Vite / Pinia",
+				},
+				{
+					label: "PYTHON 学习",
+					year: "2026 · Python / AI Agent",
+				},
+			],
 		},
 		scenes: {
 			scrollDistance: 3400,

@@ -237,23 +237,46 @@ export type HomeBlindsSceneItem = {
 	date?: string;
 };
 
+/** 第一幕两侧时间轴的一条记录：标签 + 年份，按顺序在左右边缘轮询显示 */
+export type HomeBlindsTimelineItem = {
+	/** 标签（项目名 / 阶段名） */
+	label: string;
+	/** 年份，原样显示，可自行带 @ 前缀 */
+	year: string;
+};
+
+/** 左右两侧各显示一段文字，例如「以 / 及」「AI / 绘图」 */
+export type HomeBlindsSideText = {
+	left: string;
+	right: string;
+};
+
+/** 单个技术栈的图标与胶囊主色 */
+export type HomeBlindsSkill = {
+	icon: string;
+	color: string;
+};
+
+/** 图片附近的批注气泡位置与文案 */
+export type HomeBlindsAsideItem = {
+	text: string;
+	side: "top-left" | "bottom-left" | "right";
+};
+
 /**
- * 揭示层（blinds 第一层）的入场标题。
- * 节奏：两半长条自中心小方块边放大边滑向两侧，到竖线处停住，
- * 露出「背面」的标题与圆心准星 → 长条原地缩放消失、中央刻度环放大转正、
- * 中缝横线往两侧摊开 → 两侧竖线纵向长出 → 标题上移，第二层祝福语逐字翻入并循环。
+ * 第一幕技术陈述：一段介绍个人技术站的正文。
+ * 用 `{JAVA}` 这样的花括号标记高亮词，标记内文字会以主题色显示；
+ * 正文中的普通词随滚动逐个消失，剩下的技术栈词再飞向中央列表。
  */
-export type HomeBlindsHeadlineConfig = {
-	/** 标题文案，单行显示（参考版式为 4 字） */
-	title: string;
-	/** 标题上移后循环播放的祝福语，每条单行显示（参考版式为 5 字） */
-	messages: string[];
-	/** 长条揭示到刻度环就位的入场总时长（秒），默认 0.5 */
-	enterDuration?: number;
-	/** 单条祝福语的停留时长（秒），默认 2.6 */
-	messageHold?: number;
-	/** 祝福语换一条的总时长（秒，含逐字延迟的尾巴），默认 0.75 */
-	messageFlipDuration?: number;
+export type HomeBlindsIntroConfig = {
+	/** 陈述正文。`{...}` 内为高亮技术栈，同时作为中央列表的条目 */
+	text: string;
+	/** 技术栈图标与胶囊主色，键名与正文高亮词一致 */
+	skills: Record<string, HomeBlindsSkill>;
+	/** 图片垂直展开时左上角的「以」和右下角的「及」 */
+	also: HomeBlindsSideText;
+	/** 图片放大后贴着图片弹出的批注气泡，可配置三条 */
+	aside: HomeBlindsAsideItem[];
 };
 
 /**
@@ -291,10 +314,12 @@ export type HomeBlindsConfig = {
 	/** 是否启用桌面端首页双层影像交互 */
 	enabled: boolean;
 	reveal: {
-		/** 背景图（首屏揭示层与首幕画面共用），揭示层内带视差位移 */
+		/** 背景图：第一幕从列表缝隙里展开的图片，也是首张明信片的照片 */
 		backgroundImage: string;
-		/** 长条横移揭示的入场标题与循环祝福语 */
-		headline: HomeBlindsHeadlineConfig;
+		/** 第一幕技术陈述 */
+		intro: HomeBlindsIntroConfig;
+		/** 第一幕两侧时间轴，与正文配置分开维护 */
+		timeline: HomeBlindsTimelineItem[];
 	};
 	scenes: {
 		/** 横向影像层固定滚动距离，越小则横移越快 */

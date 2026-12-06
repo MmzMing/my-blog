@@ -5,10 +5,10 @@
  * 使用方法：node scripts/generate-icons.js
  */
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from "fs";
-import { join, dirname } from "path";
+import { getIconData, iconToHTML, iconToSVG, replaceIDs } from "@iconify/utils";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { getIconData, iconToSVG, iconToHTML, replaceIDs } from "@iconify/utils";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, "..");
@@ -17,6 +17,7 @@ const OUTPUT_FILE = join(SRC_DIR, "constants", "icons.ts");
 
 // 支持的图标集及其包名
 const ICON_SETS = {
+	andrsrxn: "@iconify-json/andrsrxn",
 	"material-symbols": "@iconify-json/material-symbols",
 	"fa7-solid": "@iconify-json/fa7-solid",
 	"fa7-brands": "@iconify-json/fa7-brands",
