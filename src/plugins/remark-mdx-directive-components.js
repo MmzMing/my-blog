@@ -13,6 +13,8 @@ import { visit } from "unist-util-visit";
  *   ::chat + :u 用户 / :a 助手 / :s 系统 / :u{name="昵称"} 用户 + ::
  *   :::chat + 上述角色行 / :::（容器写法）
  *   :::checklist{storageKey="..." title="..." note="..."} + - id | 标题 | 说明 / :::
+ *   :::quiz{label="..."} + ```quiz 行式 DSL``` / :::
+ *   quiz DSL：{题目 · answer=A} + - 选项行 + > 解析行（最多 4 题）
  *   :::mermaid{label="..."} + ```mermaid 流程图``` / :::
  *   :::folding{title="..."}、:::blur、:::card-list + Markdown 内容 / :::
  *   ::link-card{...}（连续多个会合并为响应式网格）、::link-banner{...}
@@ -97,6 +99,10 @@ const COMPONENTS = {
 		name: "Quote",
 		types: ["containerDirective"],
 	},
+	quiz: {
+		name: "Quiz",
+		types: ["containerDirective"],
+	},
 	"social-links": {
 		name: "SocialLinks",
 		types: ["textDirective", "leafDirective", "containerDirective"],
@@ -132,6 +138,7 @@ const EXPRESSION_PROPS = {
 	chat: ["messages"],
 	pic: ["src", "items"],
 	"profile-card": ["avatar"],
+	quiz: ["questions"],
 	"social-links": ["links"],
 	timeline: ["items"],
 };
@@ -428,6 +435,79 @@ function parseSocialLinksBody(body) {
 	return links;
 }
 
+function parseQuizBody(body) {
+	const questions = [];
+	let current = null;
+
+	const flush = () => {
+		if (!current) return;
+		if (current.q && current.options.length >= 2) {
+			const answer = Math.min(
+				Math.max(current.answer, 0),
+				current.options.length - 1,
+			);
+			questions.push({
+				q: current.q,
+				options: current.options,
+				answer,
+				...(current.explain ? { explain: current.explain } : {}),
+			});
+		}
+		current = null;
+	};
+
+	for (const rawLine of body.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (!line) continue;
+
+		const header = line.match(/^\{(.+)\}$/);
+		if (header) {
+			flush();
+			let answer = 0;
+			const textParts = [];
+			for (const part of header[1]
+				.split("·")
+				.map((value) => value.trim())
+				.filter(Boolean)) {
+				const option = part.match(/^answer=([A-Fa-f])$/);
+				if (option) {
+					answer = option[1].toUpperCase().charCodeAt(0) - 65;
+				} else {
+					textParts.push(part);
+				}
+			}
+			current = {
+				q: textParts.join(" · "),
+				options: [],
+				answer,
+				explain: "",
+			};
+			continue;
+		}
+
+		if (!current) continue;
+
+		const option = line.match(/^[-*+]\s+(.+)$/);
+		if (option) {
+			current.options.push(option[1].trim());
+			continue;
+		}
+
+		const explain = line.match(/^(?:>|解析[:：])\s*(.+)$/);
+		if (explain) {
+			current.explain = current.explain
+				? `${current.explain} ${explain[1].trim()}`
+				: explain[1].trim();
+			continue;
+		}
+
+		if (current.explain) current.explain += ` ${line}`;
+	}
+
+	flush();
+	return questions.slice(0, 4);
+}
+
 function parsePicBody(body) {
 	const items = [];
 
@@ -669,6 +749,36 @@ export function remarkMdxDirectiveComponents() {
 					children = [];
 					handled = true;
 				}
+			} else if (isContainer && componentName === "quiz") {
+				const code = children.find((child) => child.type === "code");
+				let dataString = "";
+
+				if (code && typeof code.value === "string") {
+					if (code.lang === "json") {
+						dataString = code.value;
+					} else {
+						const data = parseQuizBody(code.value);
+						if (data.length > 0) dataString = JSON.stringify(data);
+					}
+				} else {
+					const body = getDirectiveBody(node, file, children);
+					const data = parseQuizBody(body);
+					if (data.length > 0) dataString = JSON.stringify(data);
+				}
+
+				if (
+					dataString &&
+					!attributes.some((attribute) => attribute.name === "questions")
+				) {
+					attributes.push({
+						type: "mdxJsxAttribute",
+						name: "questions",
+						value: dataString,
+					});
+				}
+
+				children = [];
+				handled = true;
 			} else if (isContainer && componentName === "mermaid") {
 				const code = children.find((child) => child.type === "code");
 				const chart =

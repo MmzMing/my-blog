@@ -7,6 +7,7 @@ import type { ImagesInput } from "takumi-js";
 import { setGlyphCacheMaxBytes } from "takumi-js";
 import { googleFonts } from "takumi-js/helpers";
 import { ImageResponse } from "takumi-js/response";
+import wasmUrl from "takumi-js/wasm-url";
 import { homeConfig, siteConfig } from "@/config";
 import { defaultFavicons } from "@/constants/icon";
 import { formatDateI18n } from "@/utils/date-utils";
@@ -48,6 +49,12 @@ if (
 // 批量渲染中文标题会不断重栅格化刚被淘汰的字形。必须在首次 render 之前调用。
 setGlyphCacheMaxBytes(64 * 1024 * 1024);
 
+// 原生 @takumi-rs/core 是可选平台依赖：Windows 应用控制策略（WDAC / Smart App Control）
+// 会直接拦截 .node，pnpm 漏装可选依赖时也会报 "Cannot find native binding"，两种都会让
+// 整站构建中断。显式传入 WASM 二进制强制使用 takumi 的 WASM 后端，构建结果与平台无关；
+// 模块由 takumi 内部缓存，整个构建进程只实例化一次。
+const TAKUMI_WASM = fs.readFileSync(wasmUrl);
+
 export const getStaticPaths: GetStaticPaths = async () => {
 	if (!siteConfig.generateOgImages) {
 		return [];
@@ -56,14 +63,18 @@ export const getStaticPaths: GetStaticPaths = async () => {
 	const allPosts = await getCollection("posts");
 	const publishedPosts = allPosts.filter((post) => !post.data.draft);
 
-	return publishedPosts.map((post) => {
-		// 将 id 转换为 slug（移除扩展名）以匹配路由参数
-		const slug = removeFileExtension(post.id);
-		return {
-			params: { slug },
-			props: { post },
-		};
-	});
+	return [
+		// 非文章页（首页 / 归档 / 枢纽页）的 1200x630 兜底卡片，避免方形默认图被平台裁切
+		{ params: { slug: "default" }, props: { post: null } },
+		...publishedPosts.map((post) => {
+			// 将 id 转换为 slug（移除扩展名）以匹配路由参数
+			const slug = removeFileExtension(post.id);
+			return {
+				params: { slug },
+				props: { post },
+			};
+		}),
+	];
 };
 
 /** 1×1 透明 PNG，硬编码以便任何资源加载失败时都有可用占位 */
@@ -144,11 +155,46 @@ const ogImages: ImagesInput = {
 	],
 };
 
+/**
+ * 按 CJK 字宽估算标题长度。长标题降一档字号，避免三行 72px 标题把描述压到页脚上；
+ * 英文/数字按 0.55 个 CJK 字宽折算。
+ */
+function resolveTitleFontSize(title: string): number {
+	let units = 0;
+	for (const char of title) {
+		units += /^[\u0020-\u00ff]$/u.test(char) ? 0.55 : 1;
+	}
+	if (units <= 20) return 72;
+	if (units <= 34) return 64;
+	return 56;
+}
+
+/**
+ * OG 描述按两行宽度预截断。line-clamp 会从半个词中间硬切，末尾只剩一个孤零零的
+ * 省略号；这里按 CJK 字宽估算两行容量，并尽量收在最近的标点处。
+ */
+function trimDescription(text: string): string {
+	const BUDGET = 60;
+	let units = 0;
+	let end = 0;
+	for (const char of text) {
+		units += /^[\u0020-\u00ff]$/u.test(char) ? 0.55 : 1;
+		if (units > BUDGET) break;
+		end += char.length;
+	}
+	if (end >= text.length) return text;
+
+	const head = text.slice(0, end);
+	const punctuation = head.search(/[，。；：、,.;:][^，。；：、,.;:]*$/u);
+	const kept =
+		punctuation > head.length * 0.6 ? head.slice(0, punctuation) : head;
+	return `${kept.replace(/[，。；：、,.;:\s]+$/u, "")}…`;
+}
+
 export async function GET({
 	props,
-}: APIContext<{ post: CollectionEntry<"posts"> }>): Promise<Response> {
+}: APIContext<{ post: CollectionEntry<"posts"> | null }>): Promise<Response> {
 	const { post } = props;
-	const { data } = post;
 
 	const hue = siteConfig.themeColor.hue;
 	const primaryColor = `hsl(${hue}, 90%, 65%)`;
@@ -156,8 +202,12 @@ export async function GET({
 	const subtleTextColor = `hsl(${hue}, 10%, 75%)`;
 	const backgroundColor = `hsl(${hue}, 15%, 12%)`;
 
-	const pubDate = formatDateI18n(data.published);
-	const description = data.description;
+	const title = post?.data.title ?? siteConfig.title;
+	const description = post?.data.description ?? siteConfig.description;
+	const titleFontSize = resolveTitleFontSize(title);
+	const pubDate = post ? formatDateI18n(post.data.published) : null;
+	// 默认卡片没有发布日期，右下角改放站点域名，保持底栏两端平衡
+	const footerText = pubDate ?? new URL(siteConfig.site_url).host;
 
 	return new ImageResponse(
 		{
@@ -222,7 +272,7 @@ export async function GET({
 									props: {
 										style: {
 											display: "flex",
-											alignItems: "flex-start",
+											alignItems: "stretch",
 										},
 										children: [
 											{
@@ -230,11 +280,11 @@ export async function GET({
 												props: {
 													style: {
 														width: "10px",
-														height: "68px",
 														backgroundColor: primaryColor,
 														borderRadius: "6px",
-														marginTop: "14px",
-														// 标题过长时不让这根装饰竖条被挤扁
+														// 竖条跟随标题块高度，多行标题不再只有首行高
+														marginTop: "8px",
+														marginBottom: "8px",
 														flexShrink: 0,
 													},
 												},
@@ -243,9 +293,9 @@ export async function GET({
 												type: "div",
 												props: {
 													style: {
-														fontSize: "72px",
+														fontSize: `${titleFontSize}px`,
 														fontWeight: 700,
-														lineHeight: 1.2,
+														lineHeight: 1.3,
 														color: textColor,
 														marginLeft: "25px",
 														display: "-webkit-box",
@@ -255,7 +305,7 @@ export async function GET({
 														WebkitLineClamp: 3,
 														WebkitBoxOrient: "vertical",
 													},
-													children: data.title,
+													children: title,
 												},
 											},
 										],
@@ -278,7 +328,7 @@ export async function GET({
 														WebkitLineClamp: 2,
 														WebkitBoxOrient: "vertical",
 													},
-													children: description,
+													children: trimDescription(description),
 												},
 											},
 										]
@@ -335,7 +385,7 @@ export async function GET({
 									type: "div",
 									props: {
 										style: { fontSize: "28px", color: subtleTextColor },
-										children: pubDate,
+										children: footerText,
 									},
 								},
 							],
@@ -348,6 +398,7 @@ export async function GET({
 			width: OG_WIDTH,
 			height: OG_HEIGHT,
 			format: "png",
+			module: TAKUMI_WASM,
 			// BCP-47，交给 takumi 做 CJK 排版决策
 			lang: siteConfig.lang.replace("_", "-"),
 			fonts: googleFonts({
@@ -367,7 +418,7 @@ export async function GET({
 			},
 			onError: (error: unknown) => {
 				const reason = error instanceof Error ? error.message : String(error);
-				console.warn(`[OG] 渲染 "${post.id}" 失败：${reason}`);
+				console.warn(`[OG] 渲染 "${post?.id ?? "default"}" 失败：${reason}`);
 			},
 		},
 	);

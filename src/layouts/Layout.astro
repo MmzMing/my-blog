@@ -79,15 +79,22 @@ if (title === siteConfig.title) {
 }
 
 // og:image 三级优先（对齐上游 Firefly 的顺序）：构建期生成的 OG 卡片图 → 显式传入的真实
-// 封面 → 站点默认图。OG 卡片图必须排在封面之前：封面经 Astro 图片服务转成 WebP，而 QQ /
+// 封面 → 站点默认卡片。OG 卡片图必须排在封面之前：封面经 Astro 图片服务转成 WebP，而 QQ /
 // 微信等国内抓取器对 WebP 渲染不稳定，卡片常常有标题没图。
-// 站点默认图兜底是上游没有的一档，用于保证非文章页（首页 / 归档 / 枢纽页）也带 og:image。
+// 非文章页也走构建期生成的 /og/default.png（1200x630），避免方形默认图被平台按 1.91:1 裁切。
+const fallbackOgImageUrl = siteConfig.generateOgImages
+	? new URL("/og/default.png", Astro.site).toString()
+	: new URL(siteConfig.defaultOgImage, Astro.site).toString();
+
+const usesGeneratedOgImage =
+	siteConfig.generateOgImages && (!!postSlug || !ogImage);
+
 const ogImageUrl =
 	(siteConfig.generateOgImages && postSlug
 		? new URL(`/og/${postSlug}.png`, Astro.site).toString()
 		: "") ||
 	ogImage ||
-	new URL(siteConfig.defaultOgImage, Astro.site).toString();
+	fallbackOgImageUrl;
 
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site).toString();
 
@@ -161,6 +168,12 @@ const siteLang = lang.replace("_", "-");
     <meta property="og:description" content={description || siteConfig.description || pageTitle} />
     <meta property="og:image" content={ogImageUrl} />
     <meta property="og:image:alt" content={pageTitle} />
+    {usesGeneratedOgImage && (
+      <>
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+      </>
+    )}
     {setOGTypeArticle ? (
       <meta property="og:type" content="article" />
     ) : (

@@ -2034,9 +2034,29 @@ export class ArticleTocPanelController {
 				const link = target?.closest<HTMLElement>("[data-toc-navigate]");
 				if (link) {
 					event.preventDefault();
+					/* 同页 hash 链接也会被 Swup 的 document 级点击代理接住，
+					   它随后按自己的滚动策略再滚一次（无 READING_OFFSET 偏移）。
+					   这里已完整接管跳转，截断冒泡避免二次滚动。 */
+					event.stopPropagation();
 					const index = Number(link.dataset.tocNavigate);
 					this.navigateTo(index);
 					this.expandNode(index);
+				}
+			},
+			{ signal },
+		);
+
+		/* 手风琴是 grid-template-rows 过渡：逐帧重画只在 startTrackAnimation 的窗口内，
+		   首屏收拢/展开接连发生或过渡晚启动时，最后一帧会停在中间态，导致竖轨与行位错开。
+		   过渡结束后补画一次，按最终布局重取圆点。 */
+		this.treeNav?.addEventListener(
+			"transitionend",
+			(event) => {
+				if (
+					event.target instanceof HTMLElement &&
+					event.target.classList.contains("article-toc-panel__children")
+				) {
+					this.scheduleTrack();
 				}
 			},
 			{ signal },

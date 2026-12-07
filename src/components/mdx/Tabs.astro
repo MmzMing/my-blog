@@ -378,7 +378,7 @@ const isCentered = centered === true || centered === "true";
 	width: 100%;
 }
 
-.mdx-tabs--centered .mdx-tabs__nav-wrap {
+.mdx-tabs--centered > .mdx-tabs__nav-wrap {
 	justify-content: center;
 }
 
@@ -390,12 +390,13 @@ const isCentered = centered === true || centered === "true";
 	scrollbar-width: thin;
 }
 
-.mdx-tabs--underline .mdx-tabs__nav {
+/* 变体样式只作用于自身标签栏，避免嵌套 Tabs 时外层样式串到内层 */
+.mdx-tabs--underline > .mdx-tabs__nav-wrap > .mdx-tabs__nav {
 	width: 100%;
 	border-bottom: 1px solid var(--line-divider);
 }
 
-.mdx-tabs--centered.mdx-tabs--underline .mdx-tabs__nav {
+.mdx-tabs--centered.mdx-tabs--underline > .mdx-tabs__nav-wrap > .mdx-tabs__nav {
 	justify-content: center;
 }
 
@@ -443,7 +444,7 @@ const isCentered = centered === true || centered === "true";
 	background: transparent;
 }
 
-.mdx-tabs--pill .mdx-tabs__nav {
+.mdx-tabs--pill > .mdx-tabs__nav-wrap > .mdx-tabs__nav {
 	width: max-content;
 	max-width: 100%;
 	gap: 0.125rem;
@@ -453,12 +454,15 @@ const isCentered = centered === true || centered === "true";
 	background: var(--article-surface-bg);
 }
 
-.mdx-tabs--pill .mdx-tabs__tab {
+.mdx-tabs--pill > .mdx-tabs__nav-wrap > .mdx-tabs__nav > .mdx-tabs__tab {
 	border-bottom: 0;
 	border-radius: 999px;
 }
 
-.mdx-tabs--pill .mdx-tabs__tab[aria-selected="true"] {
+.mdx-tabs--pill
+	> .mdx-tabs__nav-wrap
+	> .mdx-tabs__nav
+	> .mdx-tabs__tab[aria-selected="true"] {
 	color: var(--page-bg);
 }
 
@@ -476,14 +480,14 @@ const isCentered = centered === true || centered === "true";
 	transition: none;
 }
 
-.mdx-tabs--pill .mdx-tabs__indicator {
+.mdx-tabs--pill > .mdx-tabs__nav-wrap > .mdx-tabs__nav > .mdx-tabs__indicator {
 	top: 0.25rem;
 	height: calc(100% - 0.5rem);
 	border-radius: 999px;
 	background: var(--deep-text);
 }
 
-.mdx-tabs--underline .mdx-tabs__indicator {
+.mdx-tabs--underline > .mdx-tabs__nav-wrap > .mdx-tabs__nav > .mdx-tabs__indicator {
 	bottom: 0;
 	height: 2px;
 	background: var(--article-title-marker);
@@ -493,12 +497,12 @@ const isCentered = centered === true || centered === "true";
 	padding-top: 0.75rem;
 }
 
-.mdx-tabs[data-ready] .mdx-tabs__panels {
+.mdx-tabs[data-ready] > .mdx-tabs__panels {
 	display: grid;
 	align-items: start;
 }
 
-.mdx-tabs[data-ready] .mdx-tabs__panel {
+.mdx-tabs[data-ready] > .mdx-tabs__panels > .mdx-tabs__panel {
 	grid-area: 1 / 1;
 	min-width: 0;
 }

@@ -1,0 +1,388 @@
+---
+import { z } from "astro/zod";
+
+export interface QuizQuestion {
+	q: string;
+	options: string[];
+	answer: number;
+	explain?: string;
+}
+
+const questionSchema = z.object({
+	q: z.string().min(1),
+	options: z.array(z.string().min(1)).min(2).max(6),
+	answer: z.number().int().min(0),
+	explain: z.string().optional(),
+});
+
+const quizSchema = z
+	.array(questionSchema)
+	.min(1)
+	.max(4)
+	.refine((items) => items.every((item) => item.answer < item.options.length), {
+		message: "answer 必须落在选项范围内",
+	});
+
+interface Props {
+	label?: string;
+	questions: QuizQuestion[] | string;
+}
+
+const { label = "随堂自测", questions: questionsInput } = Astro.props;
+const questions = quizSchema.parse(
+	typeof questionsInput === "string"
+		? JSON.parse(questionsInput)
+		: questionsInput,
+);
+const letters = "ABCDEF";
+---
+
+<section class="mdx-quiz" data-quiz aria-label={label}>
+	<ol class="mdx-quiz__list">
+		{questions.map((item, qi) => (
+			<li class="mdx-quiz__item" data-quiz-item data-answer={item.answer}>
+				<div class="mdx-quiz__head">
+					<span class="mdx-quiz__badge" aria-hidden="true">Q{qi + 1}</span>
+					<p class="mdx-quiz__question">{item.q}</p>
+				</div>
+				<div class="mdx-quiz__options" role="radiogroup" aria-label={`第 ${qi + 1} 题选项`}>
+					{item.options.map((option, oi) => (
+						<button
+							class="mdx-quiz__option"
+							type="button"
+							role="radio"
+							aria-checked="false"
+							data-quiz-option
+							data-index={oi}
+						>
+							<span class="mdx-quiz__letter" aria-hidden="true">{letters[oi]}</span>
+							<span class="mdx-quiz__text">{option}</span>
+							<span class="mdx-quiz__mark" aria-hidden="true" />
+						</button>
+					))}
+				</div>
+				<div class="mdx-quiz__feedback" data-quiz-feedback hidden>
+					<div class="mdx-quiz__verdict" aria-live="polite">
+						<strong data-quiz-verdict />
+						<span class="mdx-quiz__answer" data-quiz-answer />
+					</div>
+					{item.explain && <p class="mdx-quiz__explain">{item.explain}</p>}
+					<button class="mdx-quiz__retry" type="button" data-quiz-retry>
+						重做本题
+					</button>
+				</div>
+			</li>
+		))}
+	</ol>
+</section>
+
+<script is:inline>
+	(function () {
+		if (window.__mdxQuizReady) return;
+		window.__mdxQuizReady = true;
+
+		var LETTERS = "ABCDEF";
+
+		function answer(item, picked) {
+			if (item.dataset.state) return;
+			var correct = Number(item.dataset.answer);
+			var right = picked === correct;
+			item.dataset.state = right ? "right" : "wrong";
+
+			item.querySelectorAll("[data-quiz-option]").forEach(function (btn) {
+				var index = Number(btn.dataset.index);
+				btn.setAttribute("aria-disabled", "true");
+				btn.setAttribute("aria-checked", String(index === picked));
+				if (index === correct) btn.classList.add("is-right");
+				if (index === picked && !right) btn.classList.add("is-wrong");
+				if (index === picked) btn.classList.add("is-picked");
+			});
+
+			var feedback = item.querySelector("[data-quiz-feedback]");
+			var verdict = item.querySelector("[data-quiz-verdict]");
+			var answerText = item.querySelector("[data-quiz-answer]");
+			if (verdict) {
+				verdict.textContent = right ? "回答正确" : "回答有误";
+				verdict.dataset.state = right ? "right" : "wrong";
+			}
+			if (answerText) {
+				answerText.textContent = "正确答案：" + LETTERS[correct];
+			}
+			if (feedback) feedback.hidden = false;
+		}
+
+		function reset(item) {
+			delete item.dataset.state;
+			item.querySelectorAll("[data-quiz-option]").forEach(function (btn) {
+				btn.classList.remove("is-right", "is-wrong", "is-picked");
+				btn.removeAttribute("aria-disabled");
+				btn.setAttribute("aria-checked", "false");
+			});
+			var feedback = item.querySelector("[data-quiz-feedback]");
+			if (feedback) feedback.hidden = true;
+		}
+
+		document.addEventListener("click", function (event) {
+			var target = event.target;
+			if (!(target instanceof Element)) return;
+
+			var option = target.closest("[data-quiz-option]");
+			if (option) {
+				var item = option.closest("[data-quiz-item]");
+				if (!item) return;
+				answer(item, Number(option.dataset.index));
+				return;
+			}
+
+			var retry = target.closest("[data-quiz-retry]");
+			if (retry) {
+				var retryItem = retry.closest("[data-quiz-item]");
+				if (retryItem) reset(retryItem);
+			}
+		});
+	})();
+</script>
+
+<style is:global>
+.mdx-quiz {
+	--quiz-ok: oklch(0.55 0.12 150);
+	--quiz-bad: oklch(0.55 0.16 25);
+	--quiz-accent: var(--article-title-marker);
+	--quiz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	margin: 1.5rem 0;
+	color: var(--deep-text);
+}
+
+:root.dark .mdx-quiz {
+	--quiz-ok: oklch(0.78 0.12 150);
+	--quiz-bad: oklch(0.72 0.14 25);
+}
+
+.mdx-quiz *,
+.mdx-quiz *::before,
+.mdx-quiz *::after {
+	box-sizing: border-box;
+}
+
+.mdx-quiz__list {
+	display: grid;
+	gap: 2rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.mdx-quiz__item {
+	margin: 0;
+	padding: 0;
+}
+
+.mdx-quiz__head {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.7rem;
+	margin-bottom: 0.9rem;
+}
+
+.mdx-quiz__badge {
+	flex: none;
+	padding: 0.15rem 0.45rem;
+	border-radius: var(--radius-small);
+	background: var(--quiz-accent);
+	color: var(--page-bg);
+	font-size: 0.8rem;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.mdx-quiz__question {
+	margin: 0;
+	color: var(--deep-text);
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.7;
+}
+
+.mdx-quiz__options {
+	display: grid;
+	gap: 0.6rem;
+}
+
+.mdx-quiz__option {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	width: 100%;
+	margin: 0;
+	padding: 0.7rem 0.9rem;
+	border: 1px solid var(--card-border);
+	border-radius: var(--radius-medium);
+	background: var(--card-surface);
+	color: var(--deep-text);
+	font: inherit;
+	font-size: 0.92rem;
+	line-height: 1.6;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 180ms ease,
+		border-color 180ms ease,
+		opacity 180ms ease;
+}
+
+.mdx-quiz__option:hover {
+	background: var(--btn-plain-bg-hover);
+}
+
+.mdx-quiz__option:focus-visible {
+	outline: 2px solid var(--quiz-accent);
+	outline-offset: 1px;
+}
+
+.mdx-quiz__letter {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 1.6rem;
+	height: 1.6rem;
+	border: 1px solid var(--card-border);
+	border-radius: 50%;
+	color: var(--content-meta);
+	font-size: 0.8rem;
+	font-weight: 600;
+	transition:
+		background-color 180ms ease,
+		border-color 180ms ease,
+		color 180ms ease;
+}
+
+.mdx-quiz__text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.mdx-quiz__mark {
+	flex: none;
+	font-weight: 700;
+}
+
+.mdx-quiz__item[data-state] .mdx-quiz__option {
+	cursor: default;
+}
+
+.mdx-quiz__item[data-state] .mdx-quiz__option:hover {
+	background: var(--card-surface);
+}
+
+.mdx-quiz__item[data-state] .mdx-quiz__option:not(.is-right):not(.is-wrong) {
+	opacity: 0.72;
+}
+
+.mdx-quiz__option.is-right {
+	border-color: var(--quiz-ok);
+	background: color-mix(in oklab, var(--quiz-ok) 10%, var(--page-bg));
+}
+
+.mdx-quiz__option.is-right .mdx-quiz__letter {
+	border-color: var(--quiz-ok);
+	background: var(--quiz-ok);
+	color: var(--page-bg);
+}
+
+.mdx-quiz__option.is-right .mdx-quiz__mark {
+	color: var(--quiz-ok);
+}
+
+.mdx-quiz__option.is-right .mdx-quiz__mark::after {
+	content: "✓";
+}
+
+.mdx-quiz__option.is-wrong {
+	border-color: var(--quiz-bad);
+	background: color-mix(in oklab, var(--quiz-bad) 10%, var(--page-bg));
+}
+
+.mdx-quiz__option.is-wrong .mdx-quiz__letter {
+	border-color: var(--quiz-bad);
+	background: var(--quiz-bad);
+	color: var(--page-bg);
+}
+
+.mdx-quiz__option.is-wrong .mdx-quiz__mark {
+	color: var(--quiz-bad);
+}
+
+.mdx-quiz__option.is-wrong .mdx-quiz__mark::after {
+	content: "✕";
+}
+
+.mdx-quiz__feedback {
+	margin-top: 1rem;
+	padding-top: 0.9rem;
+	border-top: 1px solid var(--line-divider);
+}
+
+.mdx-quiz__verdict {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+
+.mdx-quiz__verdict strong {
+	font-size: 0.95rem;
+	font-weight: 700;
+}
+
+.mdx-quiz__verdict strong[data-state="right"] {
+	color: var(--quiz-ok);
+}
+
+.mdx-quiz__verdict strong[data-state="wrong"] {
+	color: var(--quiz-bad);
+}
+
+.mdx-quiz__answer {
+	color: var(--content-meta);
+	font-size: 0.85rem;
+}
+
+.mdx-quiz__explain {
+	margin: 0.6rem 0 0.9rem;
+	color: var(--deep-text);
+	font-size: 0.9rem;
+	line-height: 1.8;
+	opacity: 0.88;
+}
+
+.mdx-quiz__retry {
+	padding: 0.4rem 0.9rem;
+	border: 0;
+	border-radius: var(--radius-small);
+	background: color-mix(in oklab, var(--quiz-accent) 14%, transparent);
+	color: var(--quiz-accent);
+	font: inherit;
+	font-size: 0.85rem;
+	font-weight: 600;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: background-color 180ms ease;
+}
+
+.mdx-quiz__retry:hover {
+	background: color-mix(in oklab, var(--quiz-accent) 24%, transparent);
+}
+
+.mdx-quiz__retry:focus-visible {
+	outline: 2px solid var(--quiz-accent);
+	outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mdx-quiz__option,
+	.mdx-quiz__letter,
+	.mdx-quiz__retry {
+		transition-duration: 0s;
+	}
+}
+</style>
