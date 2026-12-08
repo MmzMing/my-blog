@@ -26,8 +26,10 @@ const AVATAR_KEY = "og-avatar";
 // takumi 内置默认字体不含 CJK 字形，中文会渲染成空白方框，因此 OG 渲染需要显式接入中文字体。
 // 用 takumi 官方的 googleFonts 接入 Noto Sans SC（OFL 开源授权）：构建期按 unicode-range
 // 子集化，只下载各篇文章标题实际用到的字形分片（每片 KB 级），无需本地字体文件。
-// 注意 css/分片走 fonts.googleapis.com / fonts.gstatic.com，构建环境需可访问。
+// 国内构建机（EdgeOne 等）无法直连 fonts.googleapis.com，会因连接超时中断构建，
+// 因此 CSS 走官方中国镜像 fonts.googleapis.cn，镜像返回的分片地址为 fonts.gstatic.cn。
 const FONT_FAMILY = "Noto Sans SC";
+const GOOGLE_FONTS_BASE_URL = "https://fonts.googleapis.cn/css2";
 const fontCache = new Map<string, Promise<string>>();
 
 // 构建机若处于 MITM 代理 / 杀毒软件 HTTPS 审查环境下（本地根证书已装进系统库），
@@ -409,6 +411,7 @@ export async function GET({
 						style: "normal",
 					},
 				],
+				baseUrl: GOOGLE_FONTS_BASE_URL,
 				cache: fontCache,
 			}),
 			images: ogImages,
