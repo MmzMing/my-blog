@@ -1,0 +1,414 @@
+---
+title: 缓存与效果的极限拉扯：从MHA、MQA、GQA到MLA
+image: ./assets/ai-attention-kv-cache-evolution.webp
+published: 2026-12-07
+description: 本文由qwen4生成，用于个人学习，有错误请指正。KV Cache 是自回归推理的显存头号开销。本文梳理 MHA、MQA、GQA、MLA 四代注意力在缓存与效果之间的拉扯取舍，再延伸到稀疏与线性注意力。
+tags: [Transformer, LLM, 注意力机制, KV Cache, 大模型入门]
+category: 学习文档
+author: MmzMing
+draft: false
+---
+
+import Mermaid from "@components/mdx/Mermaid.astro";
+import CardList from "@components/mdx/CardList.astro";
+import Tabs from "@components/mdx/Tabs.astro";
+import Tab from "@components/mdx/Tab.astro";
+import Quiz from "@components/mdx/Quiz.astro";
+import Folding from "@components/mdx/Folding.astro";
+
+> [!NOTE] 本文要点
+> - KV Cache 体积 = 2 × 层数 × KV 头数 × 每头维度 × 序列长度 × 字节数。长上下文下它是显存大头，解码时每步都要整体搬一遍，又是带宽瓶颈。
+> - MQA 把缓存砍到 1/h，表达力受损；GQA 用分组留出可调档位，g=8 是 8 卡部署的甜点位；MLA 换掉存储对象本身，推理时恒等变换为 MQA，缓存约为同规模 MHA 的 1.8%。
+> - MLA 的本质武器不是低秩投影（GQA 拼起来也是低秩投影），而是矩阵吸收恒等变换；RoPE 的位置旋转与压缩不满足交换律，解法是内容、位置双通道解耦。
+> - 缓存之外还有一条线：NSA、DSA 压「每次看多少」的 token 数，线性注意力换掉 softmax 绕开 n²，混合架构取长补短。
+
+> [!NOTE] 来源说明
+> 本文整理自苏剑林《缓存与效果的极限拉扯：从MHA、MQA、GQA到MLA》（科学空间，2024-05-13，[kexue.fm/archives/10091](https://kexue.fm/archives/10091)）与 DeepSeek-V2 技术报告，MQA、GQA、NSA、DSA 出自各自论文。由 AI 调研学习整理，有错误请指正。架构原理与推理系统优化的主线见姊妹篇[《Transformer 拆解》](/posts/ai-transformer-evolution/)。
+
+整篇文章回答一个问题：**KV Cache 为什么成了自回归推理的命门？四代机制怎么一步步把它压下来，每一步付出了什么代价？**「拉扯」的两端：缓存越小推理越便宜，但表达力越难保住。
+
+:::mermaid{label="七代注意力的演进主线"}
+```mermaid
+flowchart LR
+    MHA["MHA 2017<br/>每头独立 KV"] -->|"KV 带宽瓶颈"| MQA["MQA 2019<br/>全部头共享 1 份"]
+    MQA -->|"表达力受损"| GQA["GQA 2023<br/>分组折中"]
+    GQA -->|"还是按头存"| MLA["MLA 2024<br/>压成潜向量"]
+    MLA -->|"仍看全部 n 个"| NSA["NSA 2025.02<br/>原生可训练稀疏"]
+    NSA -->|"工程化"| DSA["DSA 2025.09<br/>索引器选 top-2048"]
+    DSA -->|"体积数量一起压"| CSA["CSA/HCA 2026<br/>先压缩再稀疏"]
+```
+:::
+
+前四代（MHA、MQA、GQA、MLA）围绕「每 token 存多少」，后三代（NSA、DSA、CSA）围绕「每次看多少」。先把第一战场的账算清楚。
+
+## 一、为什么卡在缓存上
+
+**显存的两笔账**。模型部署到 GPU，显存分两块：参数和前向激活，选定模型后就是个常数；KV Cache 随输入长度动态增长，上下文足够长时会占主导，可能超出一张卡甚至一台机的总显存。
+
+:::mermaid{label="显存的两笔账：缓存是唯一动态增长的部分"}
+```mermaid
+flowchart LR
+    M["GPU 显存"] --> P["参数 + 激活<br/>选定模型后是常数"]
+    M --> KV["KV Cache<br/>随上下文线性增长"]
+    KV --> W["上下文越长占比越大<br/>长文下占主导"]
+```
+:::
+
+**部署的带宽阶梯**。GPU 上部署模型的原则：能一张卡部署，就不要跨多张卡；能一台机部署，就不要跨多台机。卡内通信带宽大于卡间通信带宽，卡间又大于机间，跨的设备越多，木桶效应的拖累越明显。即便单卡 H100 内部 SRAM 与 HBM 之间带宽已经到了 3TB/s，短上下文下它依然是推理瓶颈，更不用说更慢的卡间、机间通信。
+
+所以压缓存的目的非常具体：**在更少的设备上推理更长的上下文，或者在相同上下文长度下让 batch 更大**——更快的推理速度、更大的吞吐总量，最终都是更低的推理成本。
+
+KV Cache 的体积公式（推导见姊妹篇 2.3）：
+
+$$
+\text{KV Cache 字节数} = 2 \times L \times n_{kv} \times d_h \times n \times b
+$$
+
+:::card-list
+- **每 token 每层只由两项决定**：KV 头数 $n_{kv}$ 与每头维度 $d_h$。MHA、MQA、GQA 压的是 $n_{kv}$，MLA 干脆把 $n_{kv} \times d_h$ 这个乘积整体换掉。
+- **序列长度 $n$ 压不掉**：历史 token 都得留。想「每次少看几个」，是第八节稀疏注意力的战场。
+- **一份 70B 级的账**（80 层、每头 128 维、FP16、8K 上下文，本文按公式估算）：64 头全量 MHA 约 21.5 GB；GQA-8 约 2.7 GB；32 条并发就是 85.9 GB，一张 80G 卡已经装不下。
+:::
+
+## 二、MHA：缓存的起点
+
+MHA（Multi-Head Attention）是《Attention is All You Need》提出的注意力形式，数学上等价于多个独立单头注意力的拼接。第 s 个头的输出：
+
+$$
+\mathbf{o}_t^{(s)}=\mathrm{Attention}\left(\mathbf{q}_t^{(s)},\mathbf{k}_{\le t}^{(s)},\mathbf{v}_{\le t}^{(s)}\right),\qquad \mathbf{q}_i^{(s)}=\mathbf{x}_i W_q^{(s)},\ \ \mathbf{k}_i^{(s)}=\mathbf{x}_i W_k^{(s)},\ \ \mathbf{v}_i^{(s)}=\mathbf{x}_i W_v^{(s)}
+$$
+
+自回归模型用因果注意力：token 一个一个往外吐，新预测出来的第 t+1 个 token，不会影响已经算好的 $\mathbf{k}_{\le t}^{(s)},\mathbf{v}_{\le t}^{(s)}$。历史结果缓存下来供后续生成复用，避免不必要的重复计算，这就是 KV Cache。
+
+常见设置是 $d_k=d_v=d/h$：LLaMA2-7B 是 d=4096、h=32、每头 128 维；LLaMA2-70B 是 d=8192、h=64、每头 128 维。
+
+:::card-list
+- **缓存按头计费**：每 token 每层存 $2 n_h d_h$ 个元素，K、V 各一份，头数越多越贵。
+- **代价换个角度看**：解码每步要把全部 K/V 从显存搬进计算单元，搬运的带宽开销随头数线性涨。瓶颈不在「算」，在「搬」。
+- **后面三代的共同主题**：如何减少 KV Cache，同时尽可能保证效果。本文标题的「拉扯」就在这两端之间。
+:::
+
+## 三、MQA：一刀砍到 1/h
+
+**解决问题**：头数是缓存体积的第一杠杆。第一次尝试非常朴素——让所有头共用同一份 K/V。
+
+**原理**：MQA（Multi-Query Attention）出自 2019 年的《Fast Transformer Decoding: One Write-Head is All You Need》——早在 LLM 火起来之前，压缓存就已经是研究者关注的课题。做法用公式说就是取消 MHA 全部 K/V 的头下标 (s)：Q 保留 h 份各问各的，K/V 只留一份。「问的问题」保留多样性，「查的资料」全模型只有一份。
+
+:::mermaid{label="MHA 与 MQA 的 KV 头对比"}
+```mermaid
+flowchart TB
+    subgraph mha["MHA：8 头 8 份 KV"]
+        Q1["Q1"] --> K1["K/V 1"]
+        Q2["Q2"] --> K2["K/V 2"]
+        Q3["..."] --> K3["...共 8 份"]
+    end
+    subgraph mqa["MQA：8 头共享 1 份"]
+        P1["Q1"] --> S["共享 K/V<br/>只有 1 份"]
+        P2["Q2"] --> S
+        P3["...8 个 Q"] --> S
+    end
+```
+:::
+
+**实现了什么**：KV Cache 直接减到原来的 1/h，单从省显存看已经是天花板。PaLM、StarCoder、Gemini 采用，大部分任务的损失比较有限。
+
+**缺陷**：
+- 所有头被迫看同一份历史表示，表达力受损，训练也更不稳。
+- 一个常被忽略的细节：共享 K/V 让注意力的参数量少了将近一半，为保持总参数量不变，通常会相应加大 FFN/GLU 的规模来补——「省下来的往别处补」，这个思路到 MLA 还会再用一次。
+
+折中方案是下一节的 GQA。
+
+## 四、GQA：留一个可调档位
+
+**解决问题**：有人担心 MQA 压得太狠，影响学习效率和最终效果；MHA 又太贵。MHA 与 MQA 之间需要一个过渡档位，GQA（Grouped-Query Attention，2023）应运而生。
+
+**原理**：把 h 个头分成 g 组（g 整除 h），每组共享同一对 K/V，第 s 个查询头用第 ⌈s·g/h⌉ 组的 K/V。g=h 退化为 MHA，g=1 退化为 MQA，中间档把缓存压到 g/h，自由度和效果都有保证。
+
+| 配置 | KV 份数（h=64 时） | 质量 | 解码速度 |
+|---|---|---|---|
+| MHA | 64 | 最好 | 最慢 |
+| GQA-8 | 8 | 接近 MHA | 接近 MQA |
+| MQA | 1 | 略降 | 最快 |
+
+**g=8 不是巧合**。70B 级模型不极端量化进不了单卡（A100/H100 80G），只能上单机 8 卡。注意力各头本来就独立计算再拼接，g=8 时正好每张卡负责一组 K/V 对应的全部查询头，在保住 K/V 多样性的同时，把卡间通信降到最低。LLaMA2-70B、LLaMA3 全系列用 g=8，同体量的 GQA 模型基本也保持这个设置，是推理效率的考虑，不是随机选的。
+
+**最实用的贡献是 uptraining 配方**：已训好的 MHA 检查点不用重训，把各头 K/V 投影矩阵均值池化合并，再用原预训练算力的 5% 继续训练适配即可。
+
+使用者：LLaMA2-70B、LLaMA3 全系列，TigerBot、DeepSeek-V1、StarCoder2、Yi、ChatGLM2/3——ChatGLM 官方自称 MQA，实际是 g=2 的 GQA。
+
+**缺陷**：不管怎么分组，缓存仍按「头数 × 维度」计费。要跳出这个框架，得换存储对象本身，这就是 MLA。
+
+## 五、MLA：换掉存储对象本身
+
+MLA（Multi-head Latent Attention）随 DeepSeek-V2 发布。发布时最让人哗然的是 API 价格：1 元能买 100 万 token，比当时的竞品便宜了约两个数量级，背后的关键技术之一就是 MLA——对 GQA 的改进，据说能比 GQA 更省更好。
+
+### 5.1 先破一个误解：低秩投影不是本质
+
+DeepSeek-V2 技术报告从低秩投影的角度引入 MLA，于是有读者问：LoRA 提出这么久了，为什么直到 MLA 才想到对 KV Cache 做低秩分解？
+
+苏剑林的回答：低秩投影这个角度不贴近本质。把 GQA 所有头的 K/V 叠在一起看：
+
+$$
+\underbrace{\left[\mathbf{k}_i^{(1)},\cdots,\mathbf{k}_i^{(g)},\mathbf{v}_i^{(1)},\cdots,\mathbf{v}_i^{(g)}\right]}_{\mathbf{c}_i\,} = \mathbf{x}_i \underbrace{\left[W_k^{(1)},\cdots,W_k^{(g)},W_v^{(1)},\cdots,W_v^{(g)}\right]}_{W_c\,}
+$$
+
+拼起来的 $\mathbf{c}_i$ 维度是 $g(d_k+d_v)$，一般小于 d——**GQA 本身就已经是一个低秩投影**。MLA 的本质改进，在低秩投影**之后**的工作。
+
+### 5.2 第一步：把「分割、复制」换成一般投影
+
+GQA 在投影之后做了什么？把向量对半分成 K、V 两份，每份再均分成 g 组，每组复制 h/g 次，「凑」够 h 个头要用的 K/V。分割和复制都是最简单的线性变换。
+
+MLA 的第一个想法：把这些简单线性变换换成**一般的线性变换**，增强模型能力：
+
+$$
+\mathbf{c}_i=\mathbf{x}_i W_c,\qquad \mathbf{k}_i^{(s)}=\mathbf{c}_i W_k^{(s)},\qquad \mathbf{v}_i^{(s)}=\mathbf{c}_i W_v^{(s)}
+$$
+
+不同的投影矩阵让所有头的 K/V 重新变得各不相同——能力上限不再被 g 限制。但别忘了 GQA 的初衷是省缓存：出于计算和通信的考虑，实践中缓存的是投影后的 $\mathbf{k}_i,\mathbf{v}_i$ 而不是投影前的 $\mathbf{c}_i$，现在每头的 K/V 又各不相同了，KV Cache 恢复成跟 MHA 一样大，违背初衷。
+
+### 5.3 第二步：恒等变换，推理时变回 MQA
+
+妙处就在这里。Dot-Attention 的具体形式允许一个恒等变换：
+
+$$
+\mathbf{q}_t^{(s)}\mathbf{k}_i^{(s)\top}=\left(\mathbf{x}_t W_q^{(s)}\right)\left(\mathbf{c}_i W_k^{(s)}\right)^{\top}=\mathbf{x}_t\left(W_q^{(s)}W_k^{(s)\top}\right)\mathbf{c}_i^{\top}
+$$
+
+推理阶段把 $W_q^{(s)}W_k^{(s)\top}$ 合并进 Q 的投影矩阵，$\mathbf{c}_i$ 就取代了原来的 $\mathbf{k}_i$；同样，输出端还有一个投影矩阵，$W_v^{(s)}$ 也可以吸收进去，$\mathbf{v}_i$ 也能被 $\mathbf{c}_i$ 代替。于是 KV Cache 只需要存所有的 $\mathbf{c}_i$——它跟头号 s 无关，所有头共享。**MLA 在推理阶段可以恒等变换为一个 MQA。**
+
+:::mermaid{label="恒等变换：缓存只留潜向量，K/V 全程无需还原"}
+```mermaid
+flowchart LR
+    XT["当前 token xt"] --> Q["Q 投影里已合并<br/>Wq(s)Wk(s)ᵀ"]
+    C["缓存里只有 c_i<br/>所有头共享一份"] --> SCORE["直接与 Q 点积打分"]
+    Q --> SCORE
+    SCORE --> ATT["注意力输出"]
+    ATT --> OUT["输出投影里已合并 Wv(s)<br/>K/V 从未显式还原"]
+```
+:::
+
+:::card-list
+- **精度与实现的两个注意**（苏剑林原文补充说明）：恒等变换在无限精度下才严格成立，BF16 下合并投影的精度损失多层累积后相当可观；实际实现常按串行 $(\mathbf{x}_t W_q^{(s)})W_k^{(s)\top}$ 计算，低秩假设下计算量更少、精度损失也更小。
+- **到这里 MLA 做到了什么**：用不同的投影矩阵增强 GQA 的能力，推理时保持同样大小的缓存。
+- **核心思想**：能力由投影矩阵保证，缓存大小由 $d_c$ 独立控制，两者解耦。既然只要 GQA 级别的能力，$d_c$ 就不必取 $g(d_k+d_v)$，可以取更小的值（DeepSeek-V2 取 512），缓存进一步压缩。
+:::
+
+### 5.4 第三步：RoPE 不兼容，拆成双通道
+
+一切似乎都很完美，但有一个绕不开的缺陷：不兼容 RoPE。
+
+RoPE 是位置相关的分块对角旋转矩阵 $\mathcal{R}_m$，满足 $\mathcal{R}_m\mathcal{R}_n^{\top}=\mathcal{R}_{m-n}$，靠这个性质用绝对位置实现相对位置。给 Q、K 加上 RoPE 后：
+
+$$
+\mathbf{q}_t^{(s)}\mathbf{k}_i^{(s)\top}=\mathbf{x}_t\left(W_q^{(s)}\mathcal{R}_{t-i}W_k^{(s)\top}\right)\mathbf{c}_i^{\top}
+$$
+
+中间多了一项 $\mathcal{R}_{t-i}$，它依赖位置差 t−i，$W_q\mathcal{R}_{t-i}W_k^{\top}$ 无法合并成一个固定的投影矩阵，恒等变换失效。注意：MLA 能加 RoPE，只是加了之后没法用恒等变换来省缓存。
+
+讨论过的替代方案都不到位：放弃 RoPE 换 ALiBi 这类注意力偏置，DeepSeek 的实验显示明显不如 RoPE；换 Sandwich 偏置是治标不治本；把 RoPE 加在 $\mathbf{c}_i$ 之后倒是能让旋转被吸收，但 $\mathcal{R}_m\mathcal{R}_n^\top=\mathcal{R}_{m-n}$ 的相对位置性质就没了，退化为纯绝对位置。
+
+最终发布的 MLA 用混合方法：每个头的 Q、K 新增 $d_r$ 个维度专门携带 RoPE，其中 K 新增的维度所有头共享：
+
+$$
+\mathbf{q}_i^{(s)}=\left[\mathbf{c}_i'\,W_{qc}^{(s)},\ \mathbf{c}_i'\,W_{qr}^{(s)}\mathcal{R}_i\right],\qquad \mathbf{k}_i^{(s)}=\left[\mathbf{c}_i W_{kc}^{(s)},\ \mathbf{x}_i W_{kr}\mathcal{R}_i\right]
+$$
+
+不带 RoPE 的维度照旧走恒等变换、缓存 $\mathbf{c}_i$；位置信息走一条小通道，$d_r=d_k/2=64$，相比 $d_c=512$ 增加不多。
+
+:::mermaid{label="MLA 压缩缓存与 RoPE 解耦"}
+```mermaid
+flowchart TB
+    H["隐状态 ht"] --> DOWN["下投影 WDKV"]
+    DOWN --> C["潜向量 cKV<br/>512 维，只缓存它"]
+    C --> UP["上投影还原 K/V<br/>矩阵可吸收进 Q 和输出"]
+    H --> ROPE["另一路：小维度查询头<br/>+ 共享 key 专门带 RoPE<br/>64 维"]
+    UP --> CAT["两路拼接算注意力"]
+    ROPE --> CAT
+```
+:::
+
+### 5.5 第四步：Q 也低秩，两种形态各管一段
+
+最终版本把 Q 的输入也改成了低秩投影（$\mathbf{c}_i'$ 维度取 1536）。这一步与省 KV Cache 无关，是为了减少训练期间的参数量和激活值显存。
+
+**训练视角**：除了多一步低秩投影、只在部分维度加 RoPE 外，MLA 就是 head size 从 $d_k$ 换成 $d_k+d_r$ 的 MHA，照常并行训练。
+
+**解码视角**：恒等变换生效后变成 MQA 形式，Q、K 的 head size 变成 $d_c+d_r$，V 的 head size 变成 $d_c$（按原论文设置是 $d_k,d_v$ 的 4 倍）。**解码的计算量实际是增加的**，提速的账要从第一节的瓶颈分析算起：
+
+:::mermaid{label="Prefill 用 MHA 形式，Generation 用 MQA 形式"}
+```mermaid
+flowchart LR
+    IN["用户 prompt<br/>几千 token"] --> PF["Prefill 整段并行<br/>MHA 形式计算<br/>算力、带宽、显存全是瓶颈"]
+    PF --> KV["缓存：潜向量 cKV<br/>+ 64 维 RoPE 小通道"]
+    KV --> DE["Generation 逐 token<br/>MQA 形式只读 cKV<br/>瓶颈只剩带宽与显存"]
+    DE --> OUT["逐 token 输出"]
+```
+:::
+
+Prefill 涉及对全部输入 token 的并行计算，用 MHA 形式算；Generation 每步只算一个 token，瓶颈在带宽和显存，用 MQA 形式只读潜向量，速度明显提升。同一个 MLA，两阶段各取所需。
+
+还有一个细节体现「缓存与头数无关」：一般架构满足 h × $d_k$ = d，DeepSeek-V2 却是 d=5120、$d_k$=128、h=128——头数是一般设置的 3 倍。原因：MLA 的 KV Cache 大小跟 h 无关，增大 h 只增加计算量、提升模型能力，不增加缓存，也不拖慢解码速度。
+
+:::card-list
+- **本质是恒等变换不是低秩投影**：GQA 的 K/V 拼起来也是低秩投影；MLA 的独门武器是推理时把上投影矩阵吸收进 Q 与输出投影，缓存只留潜向量，等效 MQA。
+- **能力与缓存解耦**：一般投影替代分割复制，能力上限不再被 g 限制；缓存大小由 $d_c$ 独立决定（V2 取 512）。
+- **RoPE 解耦**：位置旋转与压缩不满足交换律，内容走压缩潜向量（不带位置），位置走 64 维共享小通道（带 RoPE），两路拼接计算。
+- **两种形态分工**：训练与 Prefill 用 MHA 形式，Generation 用 MQA 形式；解码计算量变大，但瓶颈在带宽，仍净赚。
+:::
+
+**账单**：每 token 每层缓存 $d_c+d_r=576$ 个元素；同规模 64 头 MHA 是 32768 个元素，MLA 是它的约 1.8%（本文按论文公式计算）。
+
+**缺陷**：体积压到位了，但每个 query 仍要看全部 n 个 token，n² 的计算量没动。下一步压「看多少」，见第八节。
+
+## 六、位置编码演进：RoPE 为什么重要
+
+MLA 的最大工程难点是 RoPE，值得把「怎么把顺序告诉注意力」这条线整体看一遍，每代补上一代的短板：
+
+| 方案 | 时间 | 做法 | 短板 |
+|---|---|---|---|
+| 正弦编码 | 2017 | 多频率 sin/cos 加在输入上 | 绝对位置，深层后信号被稀释 |
+| 可学习嵌入 | 2018–2020 | 每个位置一个可训练向量 | 超出训练长度直接失效 |
+| 相对偏置 | 2019–2021 | 注意力分数直接加距离项（Transformer-XL、T5 分桶、ALiBi） | 实现各异，外推能力有限 |
+| RoPE | 2021.04 | 位置写成 Q/K 的旋转角 | 与 KV 压缩冲突（MLA 需解耦） |
+| 部分 RoPE / NoPE | 2025–2026 | 只对部分维度旋转；或全注意力层干脆不编码 | 依赖架构配合 |
+
+RoPE 的数学核心：对 Q、K 按位置施加旋转矩阵，使内积只依赖相对位置 m−n；旋转是正交变换不改模长，远程依赖随距离自然衰减。LLaMA 系带火后成为开源标配，也因此成了所有「想压 KV Cache」的方案绕不开的约束——5.4 的解耦、下表的每一行演进，都是在跟这个约束搏斗。
+
+最新方向是「按需分配」：DeepSeek-V4 只对 Q 和压缩 KV 的部分维度施加 RoPE；Kimi Linear 的全注意力层不加位置编码（NoPE），位置感知交给线性注意力层。
+
+## 七、七代全景对比
+
+| 机制 | 首次提出 | 每 token 每层 KV 缓存（元素数） | 每次注意力读取 | 代表模型 |
+|---|---|---|---|---|
+| MHA | 2017 | $2 n_h d_h$ | 全部 n 个 token | 原始 Transformer、GPT-3 |
+| MQA | 2019 | $2 d_h$ | 全部 n 个 token | PaLM |
+| GQA | 2023 | $2 n_g d_h$ | 全部 n 个 token | LLaMA-2/3、Mistral |
+| MLA | 2024 | $d_c + d_h^R$（V2 为 576） | 全部 n 个 token | DeepSeek-V2/V3 |
+| NSA | 2025.02 | 全量缓存 | 压缩块+选择块+窗口 | DeepSeek 研究模型 |
+| DSA | 2025.09 | 全量缓存（MLA 格式） | top-2048 个 token | DeepSeek-V3.2 |
+| CSA/HCA | 2026.04 | 每 m 个 token 压 1 条（m=4/128） | 压缩条目中 top-512/1024 | DeepSeek-V4 |
+
+缓存口径按各论文定义；不同模型 $n_h$、$d_h$ 不同，横向比较看量级。NSA/DSA 见第八节；CSA/HCA 在推理系统层面的实现（调度、量化、缓存复用）见姊妹篇[《Transformer 拆解》](/posts/ai-transformer-evolution/)第三节。
+
+## 八、稀疏注意力：压「每次看多少」
+
+**解决问题**：MLA 压完了体积，但每个 query 仍和全部 n 个历史打分。少看几个 token，n² 才能真正降下来。
+
+**原理**：不再对全部历史算注意力，先用一个便宜机制挑出值得看的子集。关键问题是「谁来决定看谁」：早期靠手工图案或运行时统计，现在的答案是把选择机制学进预训练。两代原生可训练方案是核心：
+
+**NSA（2025.02）**：三条并行分支——粗粒度块压缩、细粒度块选择、滑动窗口，门控加权融合。块级设计对齐 Tensor Core 访存，稀疏从预训练就参与，不是推理端近似，基准不降反升。
+
+**DSA（2025.09）**：更直接，轻量「闪电索引器」给每个 query 对全部历史打分，只取 top-2048 做注意力，复杂度 $O(L^2) \to O(L\cdot k)$。索引器是学出来的，按内容动态决定看谁，远处的重要 token 不会被窗口漏掉。
+
+DSA 索引器公式：
+
+$$
+I_{t,s}=\sum_{j=1}^{H^I} w_{t,j}^{I}\cdot\mathrm{ReLU}\!\left(\mathbf{q}_{t,j}^{I}\cdot\mathbf{k}_{s}^{I}\right)
+$$
+
+:::card-list
+- **为什么用 ReLU**：替代 softmax 提吞吐；索引器头少、维度小、可 FP8，打分成本远低于主注意力，「挑选」本身不能比「计算」还贵。
+- **选择是学出来的**：索引器按内容动态决定看谁，不赌「远处不重要」，长程检索不被窗口漏掉；这是与手工图案的本质区别。
+- **两阶段训练**：先稠密预热只训索引器、对齐主注意力分布，再放开稀疏全参数训练，避免一开始就稀疏导致学歪。
+:::
+
+:::mermaid{label="DSA 闪电索引器与 CSA 压缩选择流程"}
+```mermaid
+flowchart TB
+    Q["当前 query"] --> IDX["闪电索引器<br/>少头数 ReLU 打分"]
+    KV["全部历史 KV<br/>MLA 潜向量格式"] --> IDX
+    IDX -->|"top-k 选择<br/>V3.2: k=2048"| SEL["选中的 KV 条目"]
+    SEL --> CORE["核心注意力<br/>只算 k 条"]
+    KV -.->|"V4 CSA: 每 m=4 个 token<br/>先压成 1 条再选"| CMP["压缩 KV 条目"]
+    CMP --> IDX
+    WIN["滑动窗口分支<br/>最近 128 token 原始 KV"] --> CORE
+    CORE --> OUT["注意力输出"]
+```
+:::
+
+早期方案作为配套补充，帮助理解「为什么必须可训练」：
+
+::::tabs{label="补充：早期稀疏方案"}
+:::tab{label="手工图案 2019–2020"}
+人为规定看哪些位置：Longformer 滑动窗口加少量全局 token；BigBird 证明「窗口+全局+随机」理论上保持表达力。同期换核路线：Reformer LSH 分桶、Linformer 低秩投影、Performer 随机特征线性化。
+
+共同缺陷：图案是拍脑袋定的，赌「远处不重要」，赌错漏信息；多数只在推理端近似，训练仍稠密。
+:::
+:::tab{label="动态淘汰 2023"}
+按运行时统计决定留谁：StreamingLLM 发现开头几个 token 是「注意力沉没点」，保留它们加最近窗口即可流式处理超长序列；H2O 按累计注意力分数保留「重击者」、淘汰其余。
+
+优点免训练即插即用；缺陷是淘汰不可逆，删掉的 KV 找不回来，长程检索受损。
+:::
+::::
+
+## 九、线性注意力与混合
+
+**解决问题**：稀疏是「少看」，还有一条路线想彻底绕开 n²：换掉 softmax，让计算顺序可以交换。
+
+**原理**：去掉 softmax 用核函数近似，$(QK^\top)V$ 变成 $Q(K^\top V)$。先算 $K^\top V$ 得到一个固定大小的状态矩阵，复杂度线性、状态不随长度增长。
+
+:::mermaid{label="线性注意力的计算顺序交换"}
+```mermaid
+flowchart TB
+    subgraph soft["标准注意力 O(n²)"]
+        S1["Q x Kᵀ<br/>n x n 大矩阵"] --> S2["softmax"] --> S3["x V"]
+    end
+    subgraph lin["线性注意力 O(n)"]
+        L1["Kᵀ x V<br/>d x d 固定状态"] --> L2["Q x 状态"]
+    end
+```
+:::
+
+:::card-list
+- **三种等价计算形式**：同一套数学可写成并行（训练）、递归（推理恒定状态）、分块（长序列）三种形式，RetNet 的 retention 是代表；RWKV 则把 RNN 改造成可并行训练。
+- **状态更新规则是竞争点**：Mamba 让状态转移参数随输入变化（选择性），Mamba-2 证明 SSM 与注意力结构对偶；Gated DeltaNet 用 delta 规则先擦除旧关联再写入，检索能力更强。
+- **固定状态的硬伤**：状态大小恒定，装不下「从 10 万 token 里找回一个具体事实」，精确检索必须靠别处补。
+:::
+
+**答案是混合**：MiniMax-01 用 lightning attention 加周期性 softmax 层；Kimi Linear 按 3:1 交替 KDA 线性层与 MLA 全注意力层，公平对比中首次整体超过全注意力。线性层管便宜的局部与状态压缩，少量全注意力层管精确回看。这条线与稀疏不互斥：都在回答「哪些计算值得花全价」。
+
+## 十、速查表
+
+| 知识点 | 解决的死结 | 付出的代价 |
+|---|---|---|
+| KV Cache | 解码重复计算历史 K/V | 显存随长度线性涨 |
+| MQA | KV 搬运带宽瓶颈 | 表达力下降，注意力参数减半 |
+| GQA | MQA 压缩太狠 | 需 uptraining，缓存仍按头计费 |
+| MLA | 缓存体积仍太大 | 实现复杂、RoPE 解耦、解码计算量增大 |
+| RoPE | 绝对位置编码不外推 | 与 KV 压缩冲突，需双通道解耦 |
+| NSA / DSA | 全量注意力算不起 | 索引器训练成本、近似风险 |
+| 线性注意力混合 | n² 与 KV 增长 | 精确检索弱，需全注意力层兜底 |
+
+:::quiz{label="随堂自测"}
+```quiz
+{MLA 推理时能把缓存压到只剩潜向量，靠的是什么？ · answer=B}
+- 把 K/V 全部量化到 4 位浮点
+- 矩阵吸收恒等变换：WqWkᵀ 并入 Q 投影、Wv 并入输出投影，K/V 全程无需显式还原
+- 直接删掉一半的注意力头
+> Dot-Attention 的形式允许把投影矩阵合并，缓存的潜向量 c_i 所有头共享，MLA 在推理阶段恒等变换为一个 MQA。这个变换在无限精度下才严格成立，BF16 下有精度损失，实际常按串行顺序计算来减少损失。
+
+{MLA 为什么必须把 RoPE 拆到独立小通道？ · answer=C}
+- 为了减少注意力头数
+- 为了让 Q 和 K 的维度一致
+- 位置旋转矩阵依赖位置差，插进恒等变换后无法合并成固定投影矩阵
+- RoPE 计算量太大需要单独算
+> RoPE 的旋转矩阵满足 Rm·Rnᵀ=Rm−n，加上它之后 Wq·R(t−i)·Wkᵀ 依赖位置差 t−i，无法合并成一个固定矩阵，恒等变换失效。解耦后内容走压缩潜向量、位置走 64 维共享小通道，两路拼接计算。
+
+{70B 级模型普遍用 GQA-8（g=8），主要原因是什么？ · answer=A}
+- 单机 8 卡部署，每张卡正好负责一组 K/V 对应的头，减少卡间通信
+- 8 是论文作者喜欢的数字
+- g 必须等于 GPU 显存大小
+> 70B 级模型不极端量化进不了单卡，只能单机 8 卡。注意力各头独立计算再拼接，g=8 让每卡负责一组 K/V，在保住 K/V 多样性的同时把卡间通信降到最低。
+
+{MLA 解码阶段 head size 变成原来的 4 倍、计算量增加，为什么解码反而更快？ · answer=D}
+- head size 增大会自动加速矩阵乘法
+- 因为 Q 的维度被压缩了
+- 解码阶段不用 softmax
+- 解码的瓶颈在显存带宽不在算力，MQA 形式少读缓存净赚
+> Generation 每步只算一个 token，瓶颈是把 KV 从显存搬进计算单元的带宽。恒等变换后只需读潜向量，搬的东西少了一个量级，多算的乘法远比少搬的数据便宜。
+```
+:::
+
+:::folding{title="性能与规模数据备查"}
+KV Cache 单条体积（70B 级：80 层、每头 128 维、FP16、8K 上下文为本文假设口径）MHA 约 21.5 GB、GQA-8 约 2.7 GB、GQA 32 并发约 85.9 GB。MLA 每 token 每层 576 个元素（d_c=512 + d_r=64），约为同规模 MHA 32768 的 1.8%（本文按论文公式计算）。DeepSeek-V2 发布时 API 价格约 1 元 100 万 token，比当时竞品便宜约两个数量级（苏剑林文口径）；V2 为 236B 总参、21B 激活。NSA 64K 解码最高提速 11.6 倍；DSA 发布当天 API 降价 50% 以上。MQA 使用者：PaLM、StarCoder、Gemini；GQA（g=8）使用者：LLaMA2-70B、LLaMA3 全系列；MLA 使用者：DeepSeek-V2/V3。LLaMA2-7B：d=4096、h=32、每头 128 维；LLaMA2-70B：d=8192、h=64、每头 128 维；DeepSeek-V2：d=5120、d_k=128、h=128。
+:::

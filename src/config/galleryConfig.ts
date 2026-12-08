@@ -23,10 +23,10 @@ export const galleryConfig: GalleryConfig = {
 			tags: ["大肥鱼", "GPT生图", "三视图"],
 		},
 		{
-			id: "大肥鱼k2",
-			name: "大肥鱼k2",
+			id: "大肥鱼",
+			name: "大肥鱼",
 			description:
-				"本相册收录大肥鱼（deepsekk 鲸鱼娘）相关图片，二次元幻想设定，呈现深海氛围、角色造型与情绪表达。图片由 Krea2 生成，用于记录创作过程与视觉参考。",
+				"图片由 Krea2、Moss等生成，还有一些是群佬冰冰坚的创作。总之非常棒非常美味。",
 			location: "gpt2.5",
 			date: "2026-10-24",
 			tags: ["大肥鱼", "krea2"],

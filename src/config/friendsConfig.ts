@@ -678,6 +678,15 @@ export const friendsConfig: FriendLink[] = [
 		weight: 5,
 		enabled: true,
 	},
+	{
+		title: "我是小郑",
+		imgurl: "https://zmiss.xyz/assets/images/xiaozheng.png",
+		desc: "记录和分享学习日常",
+		siteurl: "https://zmiss.xyz",
+		tags: ["Blog"],
+		weight: 5,
+		enabled: true,
+	},
 ];
 
 // 获取启用的友链并进行排序
