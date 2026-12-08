@@ -5,6 +5,8 @@ import { loadGuestbookEmojiPacks } from "@/utils/guestbook-chat";
 const EMOJI_SOURCES = commentConfig.waline?.emoji ?? [];
 const HAS_SHORTCODE = /:[A-Za-z0-9_-]+:/u;
 const SHORTCODE = /:([A-Za-z0-9_-]+):/gu;
+const EMOJI_IMAGE =
+	/!\[([A-Za-z0-9_-]+)\]\([^)\s]*\/@waline\/emojis[^)\s]*\)/gu;
 
 let pending: Promise<GuestbookEmojiPack[]> | null = null;
 // 已加载完成的包，供同步渲染（预览）使用
@@ -52,4 +54,9 @@ export async function serializeEmoji(content: string): Promise<string> {
 	if (!HAS_SHORTCODE.test(content)) return content;
 	const packs = await loadCommentEmojiPacks().catch(() => []);
 	return replaceShortcodes(content, packs);
+}
+
+/** 编辑已有评论时把表情图片还原成 `:key:`，编辑器里不出现整段图片链接 */
+export function restoreEmojiShortcodes(content: string): string {
+	return content.replace(EMOJI_IMAGE, (_match, key: string) => `:${key}:`);
 }

@@ -244,11 +244,7 @@ function readAuthentication(): GuestbookAuthUser | null {
 		AUTH_STORAGE_KEY,
 	);
 
-	// 管理员在留言板登录按既有策略只写 sessionStorage，优先识别
-	if (isAuthUser(sessionUser) && sessionUser.type === "administrator") {
-		return sessionUser;
-	}
-	// 游客态由文章区写入 localStorage，留言板也统一写这里
+	// 登录态统一持久化在 localStorage，sessionStorage 只作旧会话回退
 	if (isAuthUser(persistentUser)) return persistentUser;
 	if (isAuthUser(sessionUser)) return sessionUser;
 
@@ -277,19 +273,12 @@ function readLegacyAuthentication(): GuestbookAuthUser | null {
 }
 
 function persistAuthentication(user: GuestbookAuthUser) {
-	removeStoredValue(localStorage, AUTH_STORAGE_KEY);
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
 	removeStoredValue(localStorage, LEGACY_AUTH_STORAGE_KEY);
 	removeStoredValue(sessionStorage, LEGACY_AUTH_STORAGE_KEY);
 
-	if (user.type === "administrator") {
-		writeStoredValue(sessionStorage, AUTH_STORAGE_KEY, user);
-		return;
-	}
-
-	// 文章区 Waline 客户端只从 localStorage 读取 WALINE_USER；
-	// 游客态写这里才能互通。官方客户端登录时本身也会写 localStorage，
-	// 因此这里不区分“记住登录”，避免两处行为不一致。
+	// 登录态统一写 localStorage：sessionStorage 关浏览器即失效会掉登录态，
+	// 且文章区评论区共用 WALINE_USER，两处必须落同一个存储。
 	writeStoredValue(localStorage, AUTH_STORAGE_KEY, user);
 }
 

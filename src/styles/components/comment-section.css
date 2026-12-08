@@ -1208,12 +1208,16 @@ a.cm-name:hover {
 	vertical-align: middle;
 }
 
+/* 表情按 1.5em 内联显示。客户端提交前会把短码转成 Markdown 图片，
+   服务端渲染出来的 img 不带 wl-emoji 类，这里再按表情 CDN 路径兜底匹配 */
 .cm-content img.wl-emoji,
-.cm-content img.vemoji {
+.cm-content img.vemoji,
+.cm-content img[src*="/@waline/emojis"] {
 	display: inline-block;
-	width: 1.6em;
-	height: 1.6em;
+	width: 1.5em;
+	height: 1.5em;
 	border-radius: 0;
+	object-fit: contain;
 	vertical-align: -0.3em;
 }
 
@@ -1397,8 +1401,27 @@ a.cm-name:hover {
 	gap: 0.5rem;
 }
 
-.cm-edit__error {
+/* 图片 / 表情入口：与就地回复框共用同一套工具按钮 */
+.cm-edit__tools {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.125rem;
 	margin-inline-end: auto;
+}
+
+.cm-edit__tools .cm-composer__tool {
+	width: 1.75rem;
+	height: 1.75rem;
+}
+
+/* 面板挂在窄工具行上，宽度按视口收，不能按 100% 算 */
+.cm-edit .cm-composer__emojis {
+	width: min(18rem, 72vw);
+}
+
+.cm-edit__error {
+	min-width: 0;
 	color: var(--cm-danger);
 	font-size: 0.72rem;
 }

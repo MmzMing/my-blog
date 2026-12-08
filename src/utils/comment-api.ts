@@ -309,29 +309,23 @@ export function saveCommentProfile(profile: GuestbookProfile): void {
 }
 
 export function readCommentAuthUser(): GuestbookAuthUser | null {
-	const sessionUser = readStoredValue<unknown>(
-		sessionStorage,
-		AUTH_STORAGE_KEY,
-	);
-	if (isStoredAuthUser(sessionUser) && sessionUser.type === "administrator") {
-		return sessionUser;
-	}
+	// 登录态持久化在 localStorage，关掉浏览器再打开仍是登录状态；
+	// sessionStorage 只作为旧版管理员会话的兼容回退
 	const persistentUser = readStoredValue<unknown>(
 		localStorage,
 		AUTH_STORAGE_KEY,
 	);
 	if (isStoredAuthUser(persistentUser)) return persistentUser;
+	const sessionUser = readStoredValue<unknown>(
+		sessionStorage,
+		AUTH_STORAGE_KEY,
+	);
 	return isStoredAuthUser(sessionUser) ? sessionUser : null;
 }
 
 export function saveCommentAuthUser(user: GuestbookAuthUser): void {
-	removeStoredValue(localStorage, AUTH_STORAGE_KEY);
+	// 管理员与游客统一写 localStorage：sessionStorage 关浏览器即失效，会掉登录态
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
-	// 管理员按既有策略只写 sessionStorage，游客态与留言板共用 localStorage
-	if (user.type === "administrator") {
-		writeStoredValue(sessionStorage, AUTH_STORAGE_KEY, user);
-		return;
-	}
 	writeStoredValue(localStorage, AUTH_STORAGE_KEY, user);
 }
 

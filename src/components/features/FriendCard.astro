@@ -28,8 +28,13 @@ try {
 		target="_blank"
 		rel="noopener noreferrer"
 	>
-		{/* 同一张图在两个形态间变形：平时是右侧渐隐背景，悬停时收成左侧头像 */}
+		{/* 右侧渐隐背景：悬停时保持原样，不再参与变形 */}
 		<span class="friend-card__media" data-friend-avatar aria-hidden="true">
+			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
+		</span>
+
+		{/* 左侧头像：悬停时从卡片左沿滚进来，把名字挤到右边 */}
+		<span class="friend-card__avatar" data-friend-avatar aria-hidden="true">
 			<img src={friend.imgurl} alt="" loading="lazy" decoding="async" />
 			<span class="friend-card__avatar-fallback">{initial}</span>
 		</span>

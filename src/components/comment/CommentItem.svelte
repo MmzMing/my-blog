@@ -24,7 +24,7 @@ import type {
 	GuestbookProfile,
 } from "@/types/guestbook-chat";
 import { buildMailAvatarUrl } from "@/utils/avatar-utils";
-import { serializeEmoji } from "@/utils/comment-emoji";
+import { restoreEmojiShortcodes, serializeEmoji } from "@/utils/comment-emoji";
 import { formatDateI18n, formatDateToYYYYMMDD } from "@/utils/date-utils";
 import CommentEmojiButton from "./CommentEmojiButton.svelte";
 import CommentImageButton from "./CommentImageButton.svelte";
@@ -98,6 +98,7 @@ let confirmingDelete = $state(false);
 let isEditing = $state(false);
 let editDraft = $state("");
 let isSaving = $state(false);
+let isUploadingEdit = $state(false);
 let editError = $state("");
 let isStatusPending = $state(false);
 let editTextarea = $state<HTMLTextAreaElement | null>(null);
@@ -161,10 +162,12 @@ function formatSiteHost(link: string): string {
 
 /**
  * 历史评论的 orig 有时存成了 HTML（老客户端/后台提交），直接塞进编辑器会看到标签。
- * 这里把图片和换行还原成 Markdown，其余标签拍平成纯文本。
+ * 这里把图片和换行还原成 Markdown，其余标签拍平成纯文本；
+ * 表情图片再还原成 `:key:` 短码，编辑器里不至于出现一整串链接。
  */
 function toEditableSource(raw: string): string {
-	if (!raw || !/<[a-z][^>]*>/iu.test(raw)) return raw;
+	if (!raw) return raw;
+	if (!/<[a-z][^>]*>/iu.test(raw)) return restoreEmojiShortcodes(raw);
 	const doc = new DOMParser().parseFromString(raw, "text/html");
 	for (const image of Array.from(doc.body.querySelectorAll("img"))) {
 		const alt = image.getAttribute("alt") ?? "";
@@ -174,7 +177,7 @@ function toEditableSource(raw: string): string {
 	for (const br of Array.from(doc.body.querySelectorAll("br"))) {
 		br.replaceWith(doc.createTextNode("\n"));
 	}
-	return (doc.body.textContent ?? "").trim();
+	return restoreEmojiShortcodes((doc.body.textContent ?? "").trim());
 }
 
 function startEdit(): void {
@@ -195,9 +198,9 @@ function cancelEdit(): void {
 
 async function saveEdit(): Promise<void> {
 	const content = editDraft.trim();
-	if (!content || isSaving) return;
+	if (!content || isSaving || isUploadingEdit) return;
 	isSaving = true;
-	const failure = await onEdit(node, content);
+	const failure = await onEdit(node, await serializeEmoji(content));
 	isSaving = false;
 	if (!failure) isEditing = false;
 	else editError = failure;
@@ -239,6 +242,23 @@ function insertReplyContent(text: string): void {
 	const start = element.selectionStart ?? replyDraft.length;
 	const end = element.selectionEnd ?? start;
 	replyDraft = `${replyDraft.slice(0, start)}${text}${replyDraft.slice(end)}`;
+	void tick().then(() => {
+		const position = start + text.length;
+		element.focus();
+		element.setSelectionRange(position, position);
+	});
+}
+
+/** 编辑框同理：图片与表情插在光标处，保存时再统一转成图片语法 */
+function insertEditContent(text: string): void {
+	const element = editTextarea;
+	if (!element) {
+		editDraft += text;
+		return;
+	}
+	const start = element.selectionStart ?? editDraft.length;
+	const end = element.selectionEnd ?? start;
+	editDraft = `${editDraft.slice(0, start)}${text}${editDraft.slice(end)}`;
 	void tick().then(() => {
 		const position = start + text.length;
 		element.focus();
@@ -388,6 +408,15 @@ $effect(() => {
 					disabled={isSaving}
 				></textarea>
 				<div class="cm-edit__bar">
+					<div class="cm-edit__tools">
+						<CommentImageButton
+							onInsert={insertEditContent}
+							onError={(message) => (editError = message)}
+							onBusyChange={(busy) => (isUploadingEdit = busy)}
+							disabled={isSaving}
+						/>
+						<CommentEmojiButton onInsert={insertEditContent} disabled={isSaving} />
+					</div>
 					{#if editError}
 						<span class="cm-edit__error" role="alert">{editError}</span>
 					{/if}
@@ -403,7 +432,7 @@ $effect(() => {
 						class="cm-edit__save"
 						type="button"
 						onclick={() => void saveEdit()}
-						disabled={isSaving || !editDraft.trim()}
+						disabled={isSaving || isUploadingEdit || !editDraft.trim()}
 					>
 						{isSaving ? i18n(I18nKey.saving) : i18n(I18nKey.save)}
 					</button>

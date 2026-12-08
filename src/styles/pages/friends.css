@@ -29,6 +29,8 @@
 	--friend-card-ease: cubic-bezier(0.25, 1.75, 0.45, 1);
 	/* 平滑收尾：图片变形、卡片高度、描述展开都走这条，不冲过头 */
 	--friend-card-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+	/* 轻回弹：只给头像滚入与名字让位用，过冲量比果冻曲线小，不会压到文字 */
+	--friend-card-ease-roll: cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 
 /* 分组头部（点击展开/收起） */
@@ -195,8 +197,10 @@
 	}
 }
 
-/* 悬停的卡片会盖到下一组，整块网格要抬一层，否则会被后面的分组压住 */
-.friend-card-grid:has(.friend-card:hover) {
+/* 悬停的卡片会盖到下一组，整块网格要抬一层，否则会被后面的分组压住。
+   这里用网格自身的 :hover 而不是 :has(.friend-card:hover)：后者每次进出卡片
+   都要重新遍历整块网格做样式失效，快速切换时会有明显顿感 */
+.friend-card-grid:hover {
 	position: relative;
 	z-index: 2;
 }
@@ -291,15 +295,13 @@
 		0 14px 28px -10px rgb(0 0 0 / 70%);
 }
 
-/* 唯一一张图：平时铺在右侧当渐隐背景，悬停时收成左上角的圆角小图。
-   两种形态都沿用卡片圆角，半径不需要过渡，变形全程只有几何与遮罩在动 */
+/* 右侧渐隐背景：静态底纹，悬停时保持原位，不再参与任何变形 */
 .friend-card__media {
 	position: absolute;
 	top: 0;
 	left: 42%;
 	width: 58%;
 	height: 100%;
-	/* 与卡片同圆角：右侧本来就贴着卡片边，收成小图后也不用变半径 */
 	border-radius: var(--radius-large, 0.75rem);
 	opacity: 0.5;
 	overflow: hidden;
@@ -310,60 +312,77 @@
 		color-mix(in srgb, currentColor 25%, transparent) 45%,
 		currentColor
 	);
-	transition:
-		top 420ms var(--friend-card-ease-smooth),
-		left 420ms var(--friend-card-ease-smooth),
-		width 420ms var(--friend-card-ease-smooth),
-		height 420ms var(--friend-card-ease-smooth),
-		mask-image 420ms ease,
-		opacity 300ms ease;
+	/* 几何与遮罩全程不动，只留主题切换时的透明度过渡 */
+	transition: opacity 300ms ease;
 }
 .friend-card__media img {
 	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	/* 背景态取景框上移，别把脸裁掉；收成头像后回到正中 */
+	/* 背景态取景框上移，别把脸裁掉 */
 	object-position: 65% 30%;
-	transition: object-position 420ms var(--friend-card-ease-smooth);
 }
-.friend-card:hover .friend-card__media,
-.friend-card:focus-visible .friend-card__media {
+
+/* 左侧头像：平时藏在卡片左沿之外，悬停时边转边放大滚进来。
+   卡片自身的 overflow: hidden 负责裁切，不用额外遮罩 */
+.friend-card__avatar {
+	position: absolute;
 	/* 与悬停后的上内边距对齐，头像正好和名字同一行 */
 	top: 1.925rem;
 	left: 0.95rem;
-	width: 2.25rem;
-	height: 2.25rem;
+	z-index: 1;
+	width: var(--friend-card-avatar-size);
+	height: var(--friend-card-avatar-size);
 	border-radius: var(--radius-large, 0.75rem);
-	opacity: 1;
-	mask-image: linear-gradient(
-		to right,
-		currentColor,
-		currentColor 45%,
-		currentColor
-	);
+	overflow: hidden;
+	opacity: 0;
+	/* 退场：顺着原路缩回左沿外，不回弹，避免收尾时还在晃 */
+	translate: -170% 0;
+	rotate: -90deg;
+	scale: 0.72;
+	pointer-events: none;
+	/* 旋转 + 缩放 + 圆角裁切的小图如果不单独成层，每帧都要重新栅格化，
+	   快速切换卡片时会明显掉帧；提升为合成层后整段动画只走 GPU */
+	will-change: transform;
 	transition:
-		top 420ms var(--friend-card-ease-smooth),
-		left 420ms var(--friend-card-ease-smooth),
-		width 420ms var(--friend-card-ease-smooth),
-		height 420ms var(--friend-card-ease-smooth),
-		mask-image 420ms ease,
-		opacity 300ms ease;
+		translate 300ms var(--friend-card-ease-smooth),
+		rotate 300ms var(--friend-card-ease-smooth),
+		scale 300ms var(--friend-card-ease-smooth),
+		opacity 160ms ease;
 }
-.friend-card:hover .friend-card__media img,
-.friend-card:focus-visible .friend-card__media img {
+/* 入场比卡片撑宽晚一拍：先把位置让出来，头像再滚进来 */
+.friend-card:hover .friend-card__avatar,
+.friend-card:focus-visible .friend-card__avatar {
+	translate: 0 0;
+	rotate: 0deg;
+	scale: 1;
+	opacity: 1;
+	transition:
+		translate 460ms var(--friend-card-ease-roll) 70ms,
+		rotate 460ms var(--friend-card-ease-roll) 70ms,
+		scale 460ms var(--friend-card-ease-roll) 70ms,
+		opacity 200ms ease 70ms;
+}
+.friend-card__avatar img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
 	object-position: center center;
 }
-/* 深色底下同一张头像会变成一块发亮的光斑，整体压暗一档 */
+/* 深色底下背景图会变成一块发亮的光斑，整体压暗一档 */
 :root.dark .friend-card__media {
 	opacity: 0.38;
 }
-/* 收成头像后要看得清人，不能再按背景的底纹压暗 */
-:root.dark .friend-card:hover .friend-card__media {
+/* 头像是主角，深色下也不能压太暗 */
+:root.dark .friend-card:hover .friend-card__avatar,
+:root.dark .friend-card:focus-visible .friend-card__avatar {
 	opacity: 0.92;
 }
-/* 头像加载失败：图片收掉，悬停时只剩首字母 */
-.friend-card__media.is-error img {
+/* 头像加载失败：图片收掉，只剩首字母 */
+.friend-card__media.is-error img,
+.friend-card__avatar.is-error img {
 	display: none;
 }
 .friend-card__avatar-fallback {
@@ -379,7 +398,7 @@
 	opacity: 0;
 	transition: opacity 200ms ease 140ms;
 }
-.friend-card__media.is-error .friend-card__avatar-fallback {
+.friend-card__avatar.is-error .friend-card__avatar-fallback {
 	display: flex;
 }
 .friend-card:hover .friend-card__avatar-fallback,
@@ -387,9 +406,9 @@
 	opacity: 1;
 }
 
-/* 第一层：默认只有名字与地址；悬停时整行右移，给收成头像的图片让位 */
+/* 第一层：默认只有名字与地址；悬停时整行右移，给滚进来的头像让位 */
 .friend-card__header {
-	/* 图片在底层变形，文字层压在它上面。位移用平滑曲线，名字不会跟着晃 */
+	/* 头像在底层滚入，文字层压在它上面。位移用平滑曲线，名字不会跟着晃 */
 	position: relative;
 	z-index: 1;
 	padding-inline-start: 0;
@@ -398,7 +417,8 @@
 .friend-card:hover .friend-card__header,
 .friend-card:focus-visible .friend-card__header {
 	padding-inline-start: var(--friend-card-avatar-inset);
-	transition: padding-inline-start 300ms var(--friend-card-ease-smooth);
+	/* 跟着头像一起起步，带一点过冲，读起来是被头像挤开的 */
+	transition: padding-inline-start 360ms var(--friend-card-ease-roll) 90ms;
 }
 
 .friend-card__meta {
@@ -503,18 +523,17 @@
 	.friend-card__header {
 		padding-inline-start: var(--friend-card-avatar-inset);
 	}
-	/* 没有悬停态，图片直接停在头像形态 */
+	/* 没有悬停态：右侧底纹不出现，头像常驻在左上角 */
 	.friend-card__media {
+		display: none;
+	}
+	.friend-card__avatar {
 		top: 0.8rem;
 		left: 0.95rem;
-		width: 2.25rem;
-		height: 2.25rem;
-		border-radius: var(--radius-large, 0.75rem);
+		translate: 0 0;
+		rotate: 0deg;
+		scale: 1;
 		opacity: 1;
-		mask-image: linear-gradient(to right, currentColor, currentColor 45%, currentColor);
-	}
-	.friend-card__media img {
-		object-position: center center;
 	}
 	.friend-card__avatar-fallback {
 		opacity: 1;
@@ -524,7 +543,7 @@
 		max-height: 1.2rem;
 		opacity: 1;
 	}
-	:root.dark .friend-card__media {
+	:root.dark .friend-card__avatar {
 		opacity: 0.92;
 	}
 	.friend-card__desc {
@@ -948,6 +967,7 @@
 	.friend-accordion-arrow,
 	.friend-card,
 	.friend-card__media,
+	.friend-card__avatar,
 	.friend-card__media img,
 	.friend-card__avatar-fallback,
 	.friend-card__desc {
