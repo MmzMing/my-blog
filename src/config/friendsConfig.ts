@@ -687,6 +687,15 @@ export const friendsConfig: FriendLink[] = [
 		weight: 5,
 		enabled: true,
 	},
+	{
+		title: "三段荒の窝",
+		imgurl: "https://favicon.im/sanduanhuang.dpdns.org?larger=true",
+		desc: "寿命和狐狸差不多，但每天都有新点子。",
+		siteurl: "https://sanduanhuang.dpdns.org/",
+		tags: ["Blog"],
+		weight: 5,
+		enabled: true,
+	},
 ];
 
 // 获取启用的友链并进行排序
