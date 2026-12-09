@@ -13,24 +13,15 @@ export const galleryConfig: GalleryConfig = {
 		// date: 相册日期，格式为 YYYY-MM-DD，用于排序和显示
 		// tags: 相册标签，用于分类和过滤
 		// 每添加一个数组项就相当于添加了一个相册，记得在 public/gallery/ 目录下创建对应的子目录并放入图片
-		{
-			id: "大肥鱼人设",
-			name: "大肥鱼三视图",
-			description:
-				"收录大肥鱼人设三视图，由 GPT Image2.5 生成，用于角色形象设计参考。",
-			location: "gpt2.5",
-			date: "2026-10-24",
-			tags: ["大肥鱼", "GPT生图", "三视图"],
-		},
-		{
-			id: "大肥鱼",
-			name: "大肥鱼",
-			description:
-				"图片由 Krea2、Moss等生成，还有一些是群佬冰冰坚的创作。总之非常棒非常美味。",
-			location: "gpt2.5",
-			date: "2026-10-24",
-			tags: ["大肥鱼", "krea2"],
-		},
+		// 参考示例（取消注释并按实际情况替换）：
+		// {
+		// 	id: "example-2026",
+		// 	name: "示例相册",
+		// 	description: "相册描述",
+		// 	location: "拍摄地点",
+		// 	date: "2026-01-01",
+		// 	tags: ["示例标签"],
+		// },
 	],
 
 	// 瀑布流最小列宽(px)，浏览器根据容器宽度自动计算列数，默认 240

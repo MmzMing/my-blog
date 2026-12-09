@@ -27,6 +27,11 @@ const personalSites: PersonalSite[] = [
 		url: "https://stats.mmzhiku.xyz/share/HZrqqAfVdx1UEVNm",
 		icon: "https://stats.mmzhiku.xyz/favicon-32x32.png",
 	},
+	{
+		name: "相册",
+		url: "https://gallery.mmzhiku.xyz/",
+		icon: "https://gallery.mmzhiku.xyz/favicon.ico",
+	},
 ];
 
 /**
