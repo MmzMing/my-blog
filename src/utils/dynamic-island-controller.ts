@@ -731,10 +731,21 @@ export class DynamicIsland {
 			},
 			{ signal },
 		);
-		// 站点胶囊开合
-		this.sitesToggle?.addEventListener(
+		// 站点胶囊开合：整条头部都是点击区（右侧箭头只是指示器，点击冒泡到头部）
+		this.sitesBar?.addEventListener(
 			"click",
 			() => this.setSitesOpen(!this.sitesOpen),
+			{ signal },
+		);
+		// 展开后点击浮层外部任意位置收起
+		document.addEventListener(
+			"pointerdown",
+			(event) => {
+				if (!this.sitesOpen) return;
+				const target = event.target;
+				if (target instanceof Node && this.sites?.contains(target)) return;
+				this.setSitesOpen(false);
+			},
 			{ signal },
 		);
 		// 图标加载失败回落首字符

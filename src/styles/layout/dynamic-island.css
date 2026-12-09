@@ -1007,12 +1007,7 @@
 	flex: 0 0 34px;
 	height: 34px;
 	padding: 0 8px 0 12px;
-}
-/* 顶/底边布局保留「其他站点」头部与列表的分界线；
-   贴左/右边时面板向上铺满整张名片，去掉分界线让整个面板统一 */
-.dynamic-island[data-edge="top"] .di-profile__sites[data-di-sites-open="true"] .di-profile__sites-bar,
-.dynamic-island[data-edge="bottom"] .di-profile__sites[data-di-sites-open="true"] .di-profile__sites-bar {
-	box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--di-text) 12%, transparent);
+	cursor: pointer;
 }
 .di-profile__sites-label { font-size: 11px; color: var(--di-text-dim); }
 .di-profile__sites-stack { display: inline-flex; align-items: center; margin-left: auto; }
