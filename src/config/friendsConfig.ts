@@ -696,6 +696,15 @@ export const friendsConfig: FriendLink[] = [
 		weight: 5,
 		enabled: true,
 	},
+	{
+		title: "呜哇小站",
+		imgurl: "https://wuwa.games/favicon.ico",
+		desc: "鸣潮同人导航站：官网、Wiki、社区、地图、工具一站直达。",
+		siteurl: "https://wuwa.games",
+		tags: ["Favorites"],
+		weight: 5,
+		enabled: true,
+	},
 ];
 
 // 获取启用的友链并进行排序
