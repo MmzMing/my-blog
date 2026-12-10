@@ -491,14 +491,14 @@
 	gap: 0.45em;
 	opacity: 1;
 	transform: translate3d(0, 0, 0);
+	/* 原地溶解：透明度先退（420ms）把旧行让开，模糊再拖一段尾巴（760ms），
+	   避免新旧两行在同一位置叠读 */
 	transition:
-		opacity 760ms ease,
-		transform 900ms var(--mp-motion),
+		opacity 420ms ease,
 		filter 760ms ease;
 }
 .music-player__lyric-layer.is-leaving {
 	opacity: 0;
-	transform: translate3d(0, -2.5rem, 0) scale(1.03);
 	filter: blur(0.5rem);
 }
 /* 无歌词 / 加载中的状态提示，占字云位置 */

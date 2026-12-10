@@ -50,6 +50,11 @@ interface LyricChar {
 	time: number;
 	/** 正文行元素；译文条目没有，滚动定位时据此跳过 */
 	rowEl?: HTMLDivElement;
+	/** 建行时量好的行内左缘与宽度；行内容建好后不再变，帧内只做算术 */
+	x?: number;
+	w?: number;
+	/** 上一次写入的 opacity 字面值，值没变就不碰样式 */
+	op?: string;
 }
 
 interface LyricLayerState {
@@ -59,6 +64,12 @@ interface LyricLayerState {
 	lastTime: number;
 	el: HTMLDivElement;
 	rowEl: HTMLDivElement;
+	/** 左缘渐隐宽度（1.2em），建行时算一次 */
+	fade: number;
+	/** 字云宽度，建行时量一次 */
+	cloudWidth: number;
+	/** 上一次写入的整行左移量，没变就不写 transform */
+	offset: number;
 }
 
 interface TrackInfo {
@@ -105,7 +116,7 @@ const LYRIC_MIN_SPAN = 0.7;
 const LYRIC_CHAR_STEP = 0.22;
 /** 一次补亮的字符超过该数量视为进度跳转，直接重建整行而不是排队补动画 */
 const LYRIC_JUMP_LIMIT = 3;
-/** 离场层的上飘淡出时长（ms），与 CSS 过渡对齐 */
+/** 离场层的模糊淡出时长（ms），比 CSS 的 760ms 过渡略长，留出移除余量 */
 const LYRIC_LEAVE_MS = 900;
 /** 与 CSS --mp-edge 对齐的视口安全边距 */
 const EDGE_MARGIN = 20;
@@ -1117,6 +1128,17 @@ export function setupMusicPlayerWidget(): void {
 		cloud.appendChild(layerEl);
 		layerEl.style.visibility = "";
 
+		// 行内位置在建行时一次量完（全是读，只触发一次布局）：
+		// 之后每帧只做算术，不再读写交替，避免逐个字符强制重算样式。
+		// 行内容建好后不再变，量到的值整行有效。
+		for (const entry of charEntries) {
+			if (!entry.rowEl) continue;
+			entry.x = entry.el.offsetLeft;
+			entry.w = entry.el.offsetWidth;
+		}
+		const fade =
+			(Number.parseFloat(getComputedStyle(rowEl).fontSize) || 16) * 1.2;
+
 		// 按时间排序后补亮（逐词数据不保证严格递增，排序兜底）
 		charEntries.sort((a, b) => a.time - b.time);
 		const now = mgr.getState().currentTime;
@@ -1136,6 +1158,9 @@ export function setupMusicPlayerWidget(): void {
 			lastTime: now,
 			el: layerEl,
 			rowEl,
+			fade,
+			cloudWidth,
+			offset: -1,
 		};
 		updateLyricScroll(lyricLayer);
 		if (isPlaying) startLyricLoop();
@@ -1143,29 +1168,36 @@ export function setupMusicPlayerWidget(): void {
 
 	/** 单行超宽时整行左移，右侧继续加入新字；左侧字符按位置逐个淡出 */
 	function updateLyricScroll(state: LyricLayerState): void {
-		const cloud = ui.lyricCloud;
-		if (!cloud) return;
+		// 位置全部取自建行时量好的值：帧内没有任何布局读取，
+		// 写 opacity 之后也不会再被下一次几何读取逼着重算样式。
 		let right = 0;
 		for (let i = state.revealed - 1; i >= 0; i -= 1) {
 			const entry = state.chars[i];
 			// 译文条目没有 rowEl，滚动位置只由正文最后一个已亮字符决定
 			if (!entry.rowEl) continue;
-			right = entry.el.offsetLeft + entry.el.offsetWidth;
+			right = (entry.x ?? 0) + (entry.w ?? 0);
 			break;
 		}
-		const width = cloud.clientWidth || 384;
-		const offset = Math.max(0, right - width);
-		state.rowEl.style.transform =
-			offset > 0 ? `translate3d(${-offset.toFixed(1)}px, 0, 0)` : "";
+		const offset = Math.max(0, right - state.cloudWidth);
+		if (offset !== state.offset) {
+			state.offset = offset;
+			state.rowEl.style.transform =
+				offset > 0 ? `translate3d(${-offset.toFixed(1)}px, 0, 0)` : "";
+		}
 		// 不裁切整行：完全移出的字符直接透明，左缘 1.2em 内渐变，
 		// 避免字形和辉光被裁出一条硬边。
-		const fade =
-			(Number.parseFloat(getComputedStyle(state.rowEl).fontSize) || 16) * 1.2;
 		for (const entry of state.chars) {
-			if (!entry.rowEl || !entry.el.classList.contains("is-on")) continue;
-			const rightEdge = entry.el.offsetLeft + entry.el.offsetWidth - offset;
-			const opacity = Math.max(0, Math.min(1, rightEdge / fade));
-			entry.el.style.opacity = opacity < 1 ? opacity.toFixed(3) : "";
+			if (!entry.rowEl || entry.x === undefined || entry.w === undefined) {
+				continue;
+			}
+			if (!entry.el.classList.contains("is-on")) continue;
+			const rightEdge = entry.x + entry.w - offset;
+			const opacity = Math.max(0, Math.min(1, rightEdge / state.fade));
+			const value = opacity < 1 ? opacity.toFixed(3) : "";
+			// 值没变就不碰样式：整行唱完后这里基本不再产生写入
+			if (value === entry.op) continue;
+			entry.op = value;
+			entry.el.style.opacity = value;
 		}
 	}
 

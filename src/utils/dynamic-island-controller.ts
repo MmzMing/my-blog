@@ -331,6 +331,8 @@ export class DynamicIsland {
 	private press: Point | null = null;
 	/** 最近一帧实际绘制出的本体矩形；命中和按压形变必须用它而非弹簧中心。 */
 	private renderedBody: Rect = { x: 0, y: 0, w: 0, h: 0 };
+	/** 上一帧写入的轮廓路径；字符串没变就跳过整组 clip-path / d 写入 */
+	private lastPath = "";
 	private dragOffsetPoint: Point = { x: 0, y: 0 };
 	private pokePoint: Point = { x: 0, y: 0 };
 	private pokeSmooth: Point = { x: 0, y: 0 };
@@ -2826,7 +2828,10 @@ export class DynamicIsland {
 		let fillet = FILLET;
 		if (this.mode === "anchored" && !this.expandedState && !this.reduceMotion) {
 			// 相位从贴边那一帧起算：按绝对时间算的话，切换瞬间会随相位跳最多 0.9px
-			fillet *= 1 + 0.07 * Math.sin((time - this.dockedAt) * 1.7);
+			const breath = 1 + 0.07 * Math.sin((time - this.dockedAt) * 1.7);
+			// 呼吸幅度不到 1px：量化到 0.25px 再进路径，肉眼看不出差别，
+			// 但静止时相邻帧的路径字符串会大量相同，整组写入可以整帧跳过
+			fillet = Math.round(fillet * breath * 4) / 4;
 		}
 		fillet += Math.min(12, (Math.abs(this.sw.v) + Math.abs(this.sh.v)) * 0.012);
 
@@ -2997,12 +3002,17 @@ export class DynamicIsland {
 		}
 
 		// 与原项目一致：描边描整条融合路径（含液桥内凹曲线），曲线自带圆滑边框
-		this.glass.style.clipPath = `path("${path}")`;
-		this.shadowPath.setAttribute("d", path);
-		this.tintPath.setAttribute("d", path);
-		this.flowPath.setAttribute("d", path);
-		this.outlinePath.setAttribute("d", path);
-		this.rimPath.setAttribute("d", path);
+		// 路径与上一帧完全相同时整组跳过：clip-path 一写就要重采毛玻璃背景，
+		// 静止时这六次写入本来每帧都在做无用功。
+		if (path !== this.lastPath) {
+			this.lastPath = path;
+			this.glass.style.clipPath = `path("${path}")`;
+			this.shadowPath.setAttribute("d", path);
+			this.tintPath.setAttribute("d", path);
+			this.flowPath.setAttribute("d", path);
+			this.outlinePath.setAttribute("d", path);
+			this.rimPath.setAttribute("d", path);
+		}
 		// 内高光渐变沿本体纵向（userSpaceOnUse），随本体移动
 		this.rimGrad.setAttribute("gradientUnits", "userSpaceOnUse");
 		this.rimGrad.setAttribute("x1", "0");
