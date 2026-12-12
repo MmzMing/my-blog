@@ -44,27 +44,35 @@ const STAGE_MIN_DURATION = 0.14;
 const STAGE_MAX_DURATION = 0.62;
 /* 第一幕滚动区间（0～1 对应「遮罩揭开 → 图片交给首张明信片」）：
    遮罩退场 → 正文逐词消失、技术栈飞入列表 →
-   图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进明信片图框。 */
-const ENTRY_END = 0.08;
+   图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进明信片图框。
+   每段占多少滚动由「这一段有多少动作」决定：正文、碎片这类连续运动给长，
+   淡入淡出与交接给短，避免「滚半屏没动静、再滚一下连跳三拍」。 */
+const ENTRY_END = 0.07;
 /** 站点数据交接后的磨砂百叶揭示：横条从下往上错峰打开 */
-const GLASS_OPEN_START = 0.08;
-const GLASS_OPEN_END = 0.2;
-const INTRO_START = 0.26;
-const INTRO_END = 0.54;
-const LINE_START = 0.56;
-const LINE_END = 0.62;
-const OPEN_START = 0.62;
-const OPEN_END = 0.74;
+const GLASS_OPEN_START = 0.07;
+const GLASS_OPEN_END = 0.18;
+const INTRO_START = 0.22;
+const INTRO_END = 0.46;
+const LINE_START = 0.49;
+const LINE_END = 0.555;
+const OPEN_START = 0.555;
+const OPEN_END = 0.675;
 /** 竖向扩张到 1/3、左右「以 / 及」入场时，技术栈就开始缩成横排 */
-const ROW_START = 0.66;
-const ROW_END = 0.8;
+const ROW_START = 0.6;
+const ROW_END = 0.765;
+/** 三颗批注气泡错峰入场：同一帧一起弹出来，才是「突兀」的根源 */
+const ASIDE_ENTER_START = 0.665;
+const ASIDE_ENTER_END = 0.81;
 /** 留一小段静止区间，等全部字就位后再统一退场，避免末尾抖动 */
-const EXIT_START = 0.88;
-const EXIT_END = 0.93;
-const SETTLE_START = 0.94;
-const SETTLE_END = 0.98;
-const PHOTO_HANDOFF = 0.99;
-const PAPER_START = 0.94;
+const EXIT_START = 0.85;
+const EXIT_END = 0.905;
+/** 气泡比正文晚半步退场，让批注在场时间足够读完 */
+const ASIDE_EXIT_START = 0.868;
+const ASIDE_EXIT_END = 0.918;
+const SETTLE_START = 0.92;
+const SETTLE_END = 0.978;
+const PHOTO_HANDOFF = 0.985;
+const PAPER_START = 0.92;
 /** 图片开始时的水平细条高度（px） */
 const IMAGE_STRIP_HEIGHT = 3;
 /** hero 照片实际约 58vw，图片按这个宽度展开，完整原图不裁切 */
@@ -77,6 +85,8 @@ const TEXT_EXIT_DISTANCE = 84;
 /** 左右 AI/绘图弹入 / 收向图片的距离（px） */
 const SIDE_ENTER_DISTANCE = 96;
 const SIDE_EXIT_DISTANCE = 140;
+/** 三颗气泡的起跑间隔（占入场窗口的比例）：错峰才有先后，不是整排一起蹦出来 */
+const ASIDE_STAGGER = 0.09;
 /** 技术栈两半被图片推到上下两侧时，与图片边缘保留的呼吸缝（px） */
 const INTRO_PUSH_GAP = 26;
 const SCENES_INTRO_SHARE = 0.18;
@@ -931,6 +941,8 @@ function setupIntro(context: SetupContext): IntroController {
 	let rowGap = 0;
 	let trackHeight = 0;
 	let renderedIntro = Number.NaN;
+	/** 「以 / 及」上一次写进 filter 的模糊半径，避免稳态逐帧重绘大字号字形 */
+	const alsoBlur: number[] = [];
 
 	gsap.set(intro, { autoAlpha: 1 });
 	gsap.set(normalWords, { autoAlpha: 1 });
@@ -942,6 +954,9 @@ function setupIntro(context: SetupContext): IntroController {
 	 * ① 普通词按阅读顺序逐个消失（正文本身不移动）；
 	 * ② 剩下的技术栈从原位飞到列表终点，边飞边放大到列表字号；
 	 * ③ 飞抵后隐藏正文里的副本，换上静态列表。
+	 * 时间轴整体映射到 INTRO_START～INTRO_END 这段滚动：
+	 * 逐词消失靠 stagger 摊开、单字动作很轻，可以走快一点；
+	 * 技术栈的 FLIP 是一次跨半屏的位移，必须占掉这段的大半，否则像被拽过去。
 	 */
 	const motion = gsap.timeline({ paused: true });
 	motion
@@ -950,8 +965,8 @@ function setupIntro(context: SetupContext): IntroController {
 			{
 				autoAlpha: 0,
 				scale: 0.58,
-				duration: 0.16,
-				stagger: { amount: 0.46, from: "start" },
+				duration: 0.14,
+				stagger: { amount: 0.38, from: "start" },
 				ease: "power1.in",
 			},
 			0.02,
@@ -962,11 +977,11 @@ function setupIntro(context: SetupContext): IntroController {
 				x: (index: number) => keyPlans[index]?.dx ?? 0,
 				y: (index: number) => keyPlans[index]?.dy ?? 0,
 				scale: (index: number) => keyPlans[index]?.scale ?? 1,
-				duration: 0.16,
+				duration: 0.24,
 				stagger: 0.018,
 				ease: "power2.inOut",
 			},
-			0.66,
+			0.58,
 		)
 		.set(keyWords, { autoAlpha: 0 }, 0.95)
 		.set(list, { autoAlpha: 1 }, 0.95);
@@ -1096,11 +1111,17 @@ function setupIntro(context: SetupContext): IntroController {
 		const alsoOut = smoothstep(
 			progressBetween(progress, ROW_END, Math.min(1, ROW_END + 0.06)),
 		);
-		for (const label of alsoLabels) {
+		for (const [index, label] of alsoLabels.entries()) {
 			const isTopLeft = label.dataset.side === "top-left";
 			const slide = (isTopLeft ? -1 : 1) * 48 * alsoOut;
 			label.style.opacity = String(alsoIn * (1 - alsoOut));
-			label.style.filter = `blur(${(1 - alsoIn) * 16 + alsoOut * 16}px)`;
+			// 模糊只在这两个窗口里真的在变，其余时候 blur(0) 也在逐帧重绘两个
+			// 大字号字形；量化到 0.5px 并在归零时直接摘掉 filter，稳态一帧都不写
+			const blur = Math.round(((1 - alsoIn) * 16 + alsoOut * 16) * 2) / 2;
+			if (alsoBlur[index] !== blur) {
+				alsoBlur[index] = blur;
+				label.style.filter = blur > 0 ? `blur(${blur}px)` : "";
+			}
 			label.style.transform = `translate(${slide}px, ${slide}px) translateY(-50%)`;
 		}
 
@@ -1130,31 +1151,36 @@ function setupIntro(context: SetupContext): IntroController {
 			item.style.setProperty("--row-capsule", String(row));
 		}
 
-		// 左右 AI / 绘图：左侧从上、右侧从下弹入，退场时一起收向图片
-		const asideEnter = clamp(
-			progressBetween(progress, OPEN_END, ROW_END),
-			0,
-			1,
+		// 左右 AI / 绘图：三颗气泡按序号错峰弹入，退场统一朝图片方向淡出
+		const asideIn = progressBetween(
+			progress,
+			ASIDE_ENTER_START,
+			ASIDE_ENTER_END,
 		);
-		const asideEase = easeOutBack(asideEnter);
-		const asideExit = smoothstep(
-			progressBetween(progress, EXIT_START, EXIT_END),
+		const asideOut = smoothstep(
+			progressBetween(progress, ASIDE_EXIT_START, ASIDE_EXIT_END),
 		);
-		for (const label of asideLabels) {
+		for (const [index, label] of asideLabels.entries()) {
 			const side = label.dataset.side;
 			const isLeftSide = side !== "right";
+			// 错峰只推迟起跑，收尾仍对齐到同一时刻，三颗气泡不会拖成一条长尾
+			const delay = index * ASIDE_STAGGER;
+			const local = clamp(
+				(asideIn - delay) / Math.max(0.0001, 1 - delay),
+				0,
+				1,
+			);
+			const enter = easeOutBack(local);
 			// 左上气泡从上方弹入，左下和右侧气泡从下方弹入
 			const startY =
 				side === "top-left" ? -SIDE_ENTER_DISTANCE : SIDE_ENTER_DISTANCE;
-			const y = (1 - asideEase) * startY;
-			const x = (isLeftSide ? 1 : -1) * SIDE_EXIT_DISTANCE * asideExit;
-			// easeOutBack 的过冲用来做 Q 弹：放大一点再回弹，退场时缩小消失
-			const scale = (0.55 + 0.45 * asideEase) * (1 - 0.18 * asideExit);
-			const rotate = (isLeftSide ? -5 : 5) * (1 - asideEase);
-			label.style.opacity = String(
-				clamp(asideEnter * 1.7, 0, 1) * (1 - asideExit),
-			);
-			label.style.transform = `translate(${x}px, ${y + 20 * asideExit}px) translateY(-50%) scale(${scale}) rotate(${rotate}deg)`;
+			const y = (1 - enter) * startY;
+			const x = (isLeftSide ? 1 : -1) * SIDE_EXIT_DISTANCE * asideOut;
+			// easeOutBack 的过冲用来做 Q 弹：放大一点再回弹；退场只淡出与漂移，不再缩一档
+			const scale = 0.72 + 0.28 * enter;
+			const rotate = (isLeftSide ? -4 : 4) * (1 - enter);
+			label.style.opacity = String(clamp(local * 1.5, 0, 1) * (1 - asideOut));
+			label.style.transform = `translate(${x}px, ${y + 18 * asideOut}px) translateY(-50%) scale(${scale}) rotate(${rotate}deg)`;
 		}
 	};
 

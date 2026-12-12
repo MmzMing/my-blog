@@ -83,6 +83,10 @@
 	height: 100%;
 	object-fit: cover;
 	object-position: center;
+	/* Tailwind preflight 给所有 img 挂了 max-width: 100%，而这里的宽高是控制器按
+	   「视口 cover 尺寸」写死的：视口比图片更方时，宽会超过舞台，被 100% 一夹，
+	   图片就比裁切框窄，两侧露出 --page-bg 的黑边。这一层只负责铺满，必须放行 */
+	max-width: none;
 	user-select: none;
 	-webkit-user-drag: none;
 	will-change: transform;
@@ -236,7 +240,9 @@
 /* 高亮词要做 FLIP 位移动画，单独恢复成 inline-block */
 .home-blinds-intro__word--key {
 	display: inline-flex;
-	align-items: center;
+	/* inline-flex 的基线默认取第一个 flex 项的底边（也就是图标底边），
+	   正文里的高亮词会整体上浮、压不到行基线；改成按文字基线对齐，图标单独居中 */
+	align-items: baseline;
 	gap: 0.22em;
 	color: var(--article-title-marker);
 	font-family: "JetBrains Mono Variable", var(--font-mono, ui-monospace), monospace;
@@ -256,6 +262,8 @@
 	padding: 0.22em;
 	box-sizing: content-box;
 	flex: none;
+	/* 不参与基线对齐：否则它的底边会成为整词的基线，把文字顶上去 */
+	align-self: center;
 	color: var(--skill-color, currentColor);
 	background: color-mix(
 		in srgb,

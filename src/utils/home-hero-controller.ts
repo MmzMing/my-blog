@@ -81,6 +81,34 @@ const GUIDE_DASH_PERIOD = 26;
 /** 竖线视差走的周期数：位移恒为整周期，交接处的虚线相位才不会错位 */
 const GUIDE_DASH_CYCLES = 2;
 const GUIDE_DASH_FLOW = GUIDE_DASH_PERIOD * GUIDE_DASH_CYCLES;
+/**
+ * 首屏拼合时间线的滚动预算：[时间线时刻, 累计占比]，占比以「除尾部驻留外的距离」为 1。
+ *
+ * 时间线时长只决定「同一次滚动手势里各动作的相对快慢」，不再直接换算成滚动距离。
+ * 否则碎片归位之后到整图淡入之间的空驻留段会白吃小半屏滚动（滚了看不到任何变化），
+ * 而收尾的角色滑行只剩两百来像素 —— 三百多像素的位移按两倍速掠过，看着就是掉帧。
+ * 这里按「这一段有多少动作」重新分配，让每段的手感一致。
+ */
+const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
+	[0, 0],
+	// 碎片逐片归位：24 片错峰飞入，给足距离才不会连成一片糊影
+	[0.02, 0.01],
+	[0.57, 0.32],
+	// 碎片已停、整图尚未淡入的空驻留段：压短，不让滚动空转
+	[0.72, 0.36],
+	// 整图淡入、碎片隐藏
+	[0.75, 0.4],
+	// 导引线铺开 + 照片描边蔓延 + 竖线虚线流动
+	[0.91, 0.53],
+	// 整图上移收成照片并倾斜
+	[1.11, 0.69],
+	// 三张票签倒下、叠加图滑入、作者标牌淡入
+	[1.23, 0.78],
+	// 角色从照片左下角探出
+	[1.34, 0.83],
+	// 角色滑到视口左下角：收尾主镜头，留足距离才滑得动
+	[1.46, 1],
+];
 let initialReloadHandled = false;
 
 /**
@@ -449,42 +477,43 @@ export function mountHomeHero(): () => void {
 			config.mosaic.desktopMinViewports,
 		);
 
-	const getDialogueEndProgress = () => {
-		const duration = Math.max(0.001, timeline?.duration() ?? 1);
-		return Math.min(1, DIALOGUE_REVEAL_END_TIME / duration);
+	/** 尾部驻留（角色到位后）用配置里的固定距离，其余按预算表分摊 */
+	const getScrollBudget = () => {
+		const total = getBaseScrollDistance();
+		const tail = Math.min(
+			Math.max(0, config.mosaic.desktopDialogueTailDistance),
+			total * 0.4,
+		);
+		return { total, head: total - tail };
 	};
 
-	const getDialogueTailDistance = () => {
-		if (getDialogueEndProgress() >= 1) return 0;
-		return Math.max(0, config.mosaic.desktopDialogueTailDistance);
-	};
-
-	const getCompressedScrollDistance = () =>
-		getBaseScrollDistance() * getDialogueEndProgress() +
-		getDialogueTailDistance();
+	const getPinDistance = () => getScrollBudget().total;
 
 	const mapScrollProgressToTimelineProgress = (scrollProgress: number) => {
 		const progress = Math.min(1, Math.max(0, scrollProgress));
-		const baseDistance = getBaseScrollDistance();
-		const dialogueEndProgress = getDialogueEndProgress();
-		const preservedDistance = baseDistance * dialogueEndProgress;
-		const tailDistance = getDialogueTailDistance();
-		const scrollDistance = progress * (preservedDistance + tailDistance);
+		const duration = Math.max(0.001, timeline?.duration() ?? 1);
+		const { total, head } = getScrollBudget();
+		const distance = progress * total;
 
-		if (scrollDistance <= preservedDistance) {
-			return Math.min(
-				dialogueEndProgress,
-				scrollDistance / Math.max(1, baseDistance),
-			);
+		// 尾部驻留：角色已到位，剩下的滚动只让时间线走完末尾的静置段
+		if (distance >= head) {
+			const span = Math.max(0.0001, duration - INTERACTION_HOLD_START);
+			const local = Math.min(1, (distance - head) / Math.max(1, total - head));
+			return Math.min(1, (INTERACTION_HOLD_START + span * local) / duration);
 		}
-		if (tailDistance <= 0) return 1;
 
-		return Math.min(
-			1,
-			dialogueEndProgress +
-				((scrollDistance - preservedDistance) / tailDistance) *
-					(1 - dialogueEndProgress),
-		);
+		const ratio = distance / Math.max(1, head);
+		let time = HERO_SCROLL_BUDGET[0][0];
+		for (let index = 1; index < HERO_SCROLL_BUDGET.length; index += 1) {
+			const [endTime, endShare] = HERO_SCROLL_BUDGET[index];
+			if (ratio > endShare) continue;
+			const [startTime, startShare] = HERO_SCROLL_BUDGET[index - 1];
+			const span = endShare - startShare;
+			const local = span > 0 ? (ratio - startShare) / span : 1;
+			time = startTime + (endTime - startTime) * local;
+			break;
+		}
+		return Math.min(1, Math.max(0, time / duration));
 	};
 
 	const renderTimelineForScroll = (scrollProgress: number) => {
@@ -770,7 +799,7 @@ export function mountHomeHero(): () => void {
 			id: "home-hero-two-layer",
 			trigger: hero,
 			start: "top top",
-			end: () => `+=${getCompressedScrollDistance()}`,
+			end: () => `+=${getPinDistance()}`,
 			pin: hero,
 			pinSpacing: true,
 			scrub: config.mosaic.scrub,
