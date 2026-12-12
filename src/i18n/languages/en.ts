@@ -3,6 +3,7 @@ import type { Translation } from "../translation";
 
 export const en: Translation = {
 	[Key.home]: "Home",
+	[Key.homeMosaicLine]: "Gather the fallen hours and piece the road back home",
 	[Key.about]: "About",
 	[Key.archive]: "Archive",
 	[Key.archiveTime]: "Timeline",

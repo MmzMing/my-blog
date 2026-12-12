@@ -133,20 +133,107 @@ html:has(.home-hero) #top-row {
 	will-change: transform;
 }
 
+/* 散片层：碎片一进页面就摆在各自的散落位上，控制器接管后由翻面时间线决定
+   露不露（封面态整层藏着，卡缝里不漏色）。JS 未接管前这一层不可见 */
 .home-hero__mosaic-grid {
 	position: absolute;
 	inset: 0;
 	z-index: 0;
 	width: 100%;
 	height: 100%;
+	opacity: 0;
+	visibility: hidden;
 }
 
+/* 碎片原点（格位）落在画框里，散落位移与景深由控制器按落点换算后写入，
+   所以这里只保留布局，不再参与居中或裁切 */
 .home-hero__mosaic-tile {
 	position: absolute;
 	display: block;
-	opacity: 0;
-	visibility: hidden;
 	will-change: transform, opacity;
+}
+
+/* 拼图中间那句说明：散片不再避开中间，近处（z 序高）压在字上、远处（z 序低）垫在
+   字后，靠景深分出前后层次。整块按文字实际宽度居中，只留四角准星当取景框 */
+.home-hero__mosaic-line {
+	--line-mark: 0.62em;
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: 15;
+	width: max-content;
+	max-width: min(86vw, 82rem);
+	margin: 0;
+	/* 内边距就是准星到句子的距离：收到半个字身左右，四角贴着文字框 */
+	padding: 0.4em 0.6em;
+	transform: translate(-50%, -50%);
+	color: var(--deep-text);
+	font-family: var(--font-sans);
+	font-size: clamp(1.6rem, 3.2vw, 3.9rem);
+	pointer-events: none;
+}
+
+/* 四角准星：两条交叉线，特意加粗到 2px，压在四个角落上 */
+.home-hero__line-mark {
+	position: absolute;
+	width: var(--line-mark);
+	height: var(--line-mark);
+	opacity: 0.72;
+}
+
+.home-hero__line-mark::before,
+.home-hero__line-mark::after {
+	position: absolute;
+	background: currentColor;
+	content: "";
+}
+
+.home-hero__line-mark::before {
+	top: 0;
+	left: 50%;
+	width: 2px;
+	height: 100%;
+	transform: translateX(-50%);
+}
+
+.home-hero__line-mark::after {
+	top: 50%;
+	left: 0;
+	width: 100%;
+	height: 2px;
+	transform: translateY(-50%);
+}
+
+.home-hero__line-mark--tl {
+	top: calc(var(--line-mark) / -2);
+	left: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--tr {
+	top: calc(var(--line-mark) / -2);
+	right: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--bl {
+	bottom: calc(var(--line-mark) / -2);
+	left: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-mark--br {
+	right: calc(var(--line-mark) / -2);
+	bottom: calc(var(--line-mark) / -2);
+}
+
+.home-hero__line-row {
+	position: relative;
+	display: block;
+	margin: 0;
+	font-size: inherit;
+	font-weight: 600;
+	line-height: 1.34;
+	letter-spacing: 0.06em;
+	text-align: center;
+	text-wrap: balance;
 }
 
 .home-hero__mosaic-tile-image {
@@ -430,6 +517,42 @@ html:has(.home-hero) #top-row {
 .home-hero__cover-back {
 	background: var(--page-bg);
 	transform: rotateX(180deg);
+}
+
+/* 卡背散片：卡背自带 rotateX(180°)，卡片翻到 -180° 时两者正好抵消，
+   所以这一层按正常坐标摆位即可，翻到位的碎片朝向与舞台一致。
+   前后两层夹住中间那行字，叠压顺序与舞台按 z 序拆分的规则一致 */
+.home-hero__cover-scatter {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+
+.home-hero__cover-scatter--behind {
+	z-index: 10;
+}
+
+.home-hero__cover-scatter--front {
+	z-index: 20;
+}
+
+/* 卡背上的同一行字：卡背是逐卡裁切的，所以每张卡里都放一份整幅字，
+   按卡位偏移后正好落在画幅中央，翻面与悬停翻牌都能看到 */
+.home-hero__cover-word {
+	position: absolute;
+	top: var(--cover-offset-y);
+	left: var(--cover-offset-x);
+	z-index: 15;
+	width: var(--cover-print-width);
+	height: var(--cover-print-height);
+	pointer-events: none;
+}
+
+/* 单片碎片：位姿由控制器按舞台散落几何写入，卡外部分由卡面裁掉 */
+.home-hero__cover-fragment {
+	position: absolute;
+	display: block;
+	transform-origin: 50% 50%;
 }
 
 /* 印花层：每张卡里都放着一整块画布，按自己的行列位往左上挪 */

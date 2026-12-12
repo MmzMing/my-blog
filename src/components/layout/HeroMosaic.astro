@@ -1,39 +1,42 @@
 ---
+import HeroMosaicLine from "@components/layout/HeroMosaicLine.astro";
 import type { HeroMosaicConfig } from "@/types/config";
 import { createHeroTileLayout } from "@/utils/home-hero-motion";
 
 interface Props {
 	image: string;
 	config: Pick<HeroMosaicConfig, "rows" | "columns" | "seed">;
+	/** 画幅中间那句说明，压在散片层里参与前后叠压 */
+	line: string;
 	/** 主图右上角作者标牌，空串不渲染 */
 	mainAuthor?: string;
 	/** 落位后从下方滑入、叠在照片下缘的第二张图 */
 	overlay?: { image: string; author?: string };
 }
 
-const { image, config, mainAuthor, overlay } = Astro.props;
+const { image, config, line, mainAuthor, overlay } = Astro.props;
 const tiles = createHeroTileLayout(config);
-const mosaicStyle = [
-	`--home-hero-mosaic-image: url("${image}")`,
-	`--home-hero-mosaic-columns: ${config.columns}`,
-	`--home-hero-mosaic-rows: ${config.rows}`,
-].join(";");
 ---
 
-<div class="home-hero__visual" style={mosaicStyle} aria-hidden="true">
+<div class="home-hero__visual" aria-hidden="true">
 	<span class="home-hero__mosaic-target" data-hero-mosaic-target></span>
 	<div class="home-hero__mosaic-frame" data-hero-mosaic>
 		<div class="home-hero__mosaic-grid" data-hero-mosaic-grid>
+			{/* 先于碎片入 DOM：同 z 序时碎片压在上面，与卡背的分层判断一致 */}
+			<HeroMosaicLine line={line} marker />
 			{tiles.map((tile) => (
 				<span
 					class="home-hero__mosaic-tile"
 					data-hero-tile
 					data-order={tile.order}
-					data-offset-x={tile.offsetX}
-					data-offset-y={tile.offsetY}
-					data-rotation={tile.rotation}
-					data-scale={tile.scale}
-					data-blur={tile.blur}
+					data-scatter-x={tile.scatterX}
+					data-scatter-y={tile.scatterY}
+					data-scatter-scale={tile.scatterScale}
+					data-scatter-rotation={tile.scatterRotation}
+					data-scatter-blur={tile.scatterBlur}
+					data-scatter-opacity={tile.scatterOpacity}
+					data-scatter-brightness={tile.scatterBrightness}
+					data-z={tile.zIndex}
 					style={`left: ${(tile.column / config.columns) * 100}%; top: ${(tile.row / config.rows) * 100}%; width: ${100 / config.columns}%; height: ${100 / config.rows}%; z-index: ${tile.zIndex}; --home-hero-tile-bg-x: ${(tile.column / Math.max(1, config.columns - 1)) * 100}%; --home-hero-tile-bg-y: ${(tile.row / Math.max(1, config.rows - 1)) * 100}%;`}
 				>
 					<span class="home-hero__mosaic-tile-image"></span>

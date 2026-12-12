@@ -3,6 +3,7 @@ import type { Translation } from "../translation";
 
 export const zh_TW: Translation = {
 	[Key.home]: "首頁",
+	[Key.homeMosaicLine]: "拾起一地的光陰，拼成來時的路",
 	[Key.about]: "關於",
 	[Key.archive]: "歸檔",
 	[Key.archiveTime]: "時間",

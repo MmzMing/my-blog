@@ -1,12 +1,16 @@
-type HeroTileLayout = {
+export type HeroTileLayout = {
 	row: number;
 	column: number;
 	order: number;
-	offsetX: number;
-	offsetY: number;
-	rotation: number;
-	scale: number;
-	blur: number;
+	/** 散落态落点：相对 hero 宽高的百分比，可落在画幅之外的整页范围内 */
+	scatterX: number;
+	scatterY: number;
+	/** 散落态尺寸比，越远越小 */
+	scatterScale: number;
+	scatterRotation: number;
+	scatterBlur: number;
+	scatterOpacity: number;
+	scatterBrightness: number;
 	zIndex: number;
 };
 
@@ -16,7 +20,11 @@ type HeroTileLayoutOptions = {
 	seed: number;
 };
 
-const LEADING_TILE_COUNT = 6;
+/** 散落分区：整页切 4×3 共 12 区，24 片正好每区两片，铺开整页又不挤成一堆 */
+const SCATTER_COLUMNS = 4;
+const SCATTER_ROWS = 3;
+/** 分区内抖动幅度（占分区宽高的比例），留边让相邻两片不至于压住 */
+const SCATTER_JITTER = 0.78;
 
 function createSeededRandom(seed: number) {
 	let value = seed >>> 0;
@@ -29,13 +37,18 @@ function createSeededRandom(seed: number) {
 	};
 }
 
+/**
+ * 首屏碎片布局：一次算出「散落态」和「归位顺序」两套数据，构建期固定。
+ *
+ * 散落态按整页分区铺开，每片带自己的景深：近处接近原尺寸、清晰；远处缩小、
+ * 发虚发灰。翻面后先看到的就是这层散片，滚动时它们才逐片滑向格位拼合。
+ */
 export function createHeroTileLayout({
 	rows,
 	columns,
 	seed,
 }: HeroTileLayoutOptions): HeroTileLayout[] {
 	const tileCount = Math.max(1, rows * columns);
-	const leadingCount = Math.min(tileCount, LEADING_TILE_COUNT);
 	const random = createSeededRandom(seed);
 	const order = Array.from({ length: tileCount }, (_, index) => index);
 
@@ -49,20 +62,32 @@ export function createHeroTileLayout({
 	);
 	return Array.from({ length: tileCount }, (_, index) => {
 		const rank = revealOrder.get(index) ?? index;
-		const isLeading = rank < leadingCount;
-		const depth = rank / Math.max(1, leadingCount - 1);
+		// 5 与 12 互质，按归位顺序轮转分区，24 片正好把 12 个区各填两片
+		const zone = (rank * 5) % (SCATTER_COLUMNS * SCATTER_ROWS);
+		const zoneColumn = zone % SCATTER_COLUMNS;
+		const zoneRow = Math.floor(zone / SCATTER_COLUMNS);
+		const scatterX =
+			(zoneColumn + 0.5) * (100 / SCATTER_COLUMNS) +
+			(random() - 0.5) * (100 / SCATTER_COLUMNS) * SCATTER_JITTER;
+		const scatterY =
+			(zoneRow + 0.5) * (100 / SCATTER_ROWS) +
+			(random() - 0.5) * (100 / SCATTER_ROWS) * SCATTER_JITTER;
+		// 景深 0 = 最近（正常大小、清晰），1 = 最远（小、虚、暗）
+		const depth = random() ** 1.55;
 		return {
 			row: Math.floor(index / columns),
 			column: index % columns,
 			order: rank,
-			offsetX: Number(((random() - 0.5) * 150).toFixed(3)),
-			offsetY: Number(((random() - 0.5) * 115).toFixed(3)),
-			rotation: Number(((random() - 0.5) * 18).toFixed(3)),
-			scale: Number(
-				(isLeading ? 1.18 - depth * 0.38 : 0.72 + random() * 0.34).toFixed(3),
+			scatterX: Number(Math.min(100, Math.max(0, scatterX)).toFixed(3)),
+			scatterY: Number(Math.min(100, Math.max(0, scatterY)).toFixed(3)),
+			scatterScale: Number((1.02 - depth * 0.46).toFixed(3)),
+			scatterRotation: Number(
+				((random() - 0.5) * 32 * (1 - depth * 0.55)).toFixed(3),
 			),
-			blur: Number((isLeading ? depth * 7 : random() * 5).toFixed(3)),
-			zIndex: Math.max(0, LEADING_TILE_COUNT - rank),
+			scatterBlur: Number((depth ** 1.35 * 7).toFixed(3)),
+			scatterOpacity: Number((1 - depth * 0.5).toFixed(3)),
+			scatterBrightness: Number((1 - depth * 0.45).toFixed(3)),
+			zIndex: Math.round((1 - depth) * 30),
 		};
 	});
 }

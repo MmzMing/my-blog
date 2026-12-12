@@ -3,6 +3,7 @@ import type { Translation } from "../translation";
 
 export const ru: Translation = {
 	[Key.home]: "Главная",
+	[Key.homeMosaicLine]: "Собери рассыпанный свет в дорогу назад",
 	[Key.about]: "О нас",
 	[Key.archive]: "Архив",
 	[Key.archiveTime]: "По дате",

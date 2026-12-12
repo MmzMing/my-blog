@@ -1,0 +1,18 @@
+---
+interface Props {
+	/** 正句，被四角准星与两条不等长横线框住 */
+	line: string;
+	/** 舞台那一份带上标记：控制器按它做拼合时的淡出，卡背那份不用 */
+	marker?: boolean;
+}
+
+const { line, marker } = Astro.props;
+---
+
+<div class="home-hero__mosaic-line" data-hero-mosaic-line={marker ? "" : undefined}>
+	<span class="home-hero__line-mark home-hero__line-mark--tl" aria-hidden="true"></span>
+	<span class="home-hero__line-mark home-hero__line-mark--tr" aria-hidden="true"></span>
+	<span class="home-hero__line-mark home-hero__line-mark--bl" aria-hidden="true"></span>
+	<span class="home-hero__line-mark home-hero__line-mark--br" aria-hidden="true"></span>
+	<p class="home-hero__line-row">{line}</p>
+</div>

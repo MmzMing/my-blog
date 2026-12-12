@@ -30,6 +30,11 @@ const COVER_CORNER_DURATION = 0.1;
 const COVER_FLIP_FADE = 0.26;
 /** 舞台缝线随翻面浮出的时长 */
 const COVER_SEAM_FADE = 0.5;
+/** 碎片层随翻面浮现的时长：弹性缓动 5% 就到 90°，所以几乎要立刻亮起来 */
+const COVER_STAGE_SHOW = 0.06;
+/** 翻回封面时，等卡面快转正再把碎片层收掉 */
+const COVER_STAGE_HIDE_TIME = COVER_FLIP_FADE;
+const COVER_STAGE_HIDE = 0.18;
 const COVER_HOVER_DURATION = 1000;
 const COVER_HOVER_KEYFRAMES: Keyframe[] = [
 	{ offset: 0, transform: "rotateX(0deg)" },
@@ -159,20 +164,25 @@ type HeroRuntimeConfig = {
 type TileState = {
 	element: HTMLElement;
 	order: number;
-	offsetX: number;
-	offsetY: number;
-	rotation: number;
-	scale: number;
-	blur: number;
+	/** 景深给出的基础 z 序，压字判断会在此基础上临时下调 */
+	zIndex: number;
+	scatterX: number;
+	scatterY: number;
+	scatterScale: number;
+	scatterRotation: number;
+	scatterBlur: number;
+	scatterOpacity: number;
+	scatterBrightness: number;
 };
 
 type TileTransform = {
 	x: number;
 	y: number;
 	rotation: number;
-	scaleX: number;
-	scaleY: number;
+	scale: number;
 	blur: number;
+	brightness: number;
+	opacity: number;
 };
 
 function parseRuntimeConfig(hero: HTMLElement): HeroRuntimeConfig | null {
@@ -193,11 +203,16 @@ function getTileStates(hero: HTMLElement): TileState[] {
 		(element) => ({
 			element,
 			order: readNumber(element, "order", 0),
-			offsetX: readNumber(element, "offsetX", 0),
-			offsetY: readNumber(element, "offsetY", 0),
-			rotation: readNumber(element, "rotation", 0),
-			scale: readNumber(element, "scale", 1),
-			blur: readNumber(element, "blur", 0),
+			// 基础 z 序挂在 data 上：运行时压字会临时下调 style 里的 z-index，
+			// 重挂载时不能把它当成新的基准
+			zIndex: Number.parseInt(element.dataset.z ?? "", 10) || 0,
+			scatterX: readNumber(element, "scatterX", 50),
+			scatterY: readNumber(element, "scatterY", 50),
+			scatterScale: readNumber(element, "scatterScale", 1),
+			scatterRotation: readNumber(element, "scatterRotation", 0),
+			scatterBlur: readNumber(element, "scatterBlur", 0),
+			scatterOpacity: readNumber(element, "scatterOpacity", 1),
+			scatterBrightness: readNumber(element, "scatterBrightness", 1),
 		}),
 	);
 }
@@ -292,6 +307,29 @@ export function mountHomeHero(): () => void {
 		".home-hero__puzzle-seams-stage",
 	);
 	const tiles = getTileStates(hero);
+	// 画幅中间那行说明：拼合推进时先淡出，别和照片打架
+	const mosaicLine = hero.querySelector<HTMLElement>("[data-hero-mosaic-line]");
+	// 卡背散片容器：每张卡背前后两层，中间夹同一行字
+	const coverColumns = Number(cover?.dataset.coverColumns ?? "") || 1;
+	const coverRows = Number(cover?.dataset.coverRows ?? "") || 1;
+	const coverScatterLayers = Array.from(
+		hero.querySelectorAll<HTMLElement>("[data-hero-cover-scatter]"),
+	).map((layer) => {
+		const tile = layer.closest<HTMLElement>(".home-hero__cover-tile");
+		return {
+			layer,
+			// 与文字同为 z 序分界：判定规则和舞台一致（同 z 时碎片压在上面）
+			isFront: layer.dataset.heroCoverScatter === "front",
+			column: Number(tile?.dataset.coverColumn ?? "") || 0,
+			row: Number(tile?.dataset.coverRow ?? "") || 0,
+		};
+	});
+	/** 文字所在的 z 序，取自样式表，改 CSS 不用同步改这里 */
+	const mosaicLineZ =
+		Number.parseInt(
+			mosaicLine ? getComputedStyle(mosaicLine).zIndex : "",
+			10,
+		) || 15;
 	let timeline: ReturnType<typeof gsap.timeline> | null = null;
 	let scrollDriver: ReturnType<typeof gsap.to> | null = null;
 	/** 翻面期间冻住拼合进度，翻完才解冻 */
@@ -442,32 +480,191 @@ export function mountHomeHero(): () => void {
 		});
 	};
 
-	const getTileEntranceTransform = (tile: TileState): TileTransform => {
-		const horizontalRange = Math.max(
-			mosaicGeometry.heroWidth * 0.29,
-			mosaicGeometry.width * 0.48,
-		);
-		const verticalRange = Math.max(
-			mosaicGeometry.heroHeight * 0.24,
-			mosaicGeometry.height * 0.78,
-		);
-		const normalizedX = tile.offsetX / 75;
-		const normalizedY = tile.offsetY / 57.5;
-		const distance = Math.hypot(normalizedX, normalizedY);
-		const minimumTravel = 0.52;
-		const travelMultiplier =
-			distance > 0 && distance < minimumTravel ? minimumTravel / distance : 1;
-		const scale =
-			0.66 + Math.min(0.16, Math.max(0, (tile.scale - 0.72) * 0.48));
+	/**
+	 * 碎片格位的精确盒子（亚像素）：格位的 left/top/width/height 都是画幅的百分比，
+	 * 乘上画幅实测尺寸即可。不读 offsetLeft/offsetWidth —— 那两个是取整值，
+	 * 而画幅除以行列数是小数，零点几像素的误差在翻面交接那一瞬就看得出来。
+	 */
+	const readTileBox = (element: HTMLElement) => {
+		const readPercent = (value: string) => {
+			const parsed = Number.parseFloat(value);
+			return Number.isFinite(parsed) ? parsed / 100 : 0;
+		};
+		const left = readPercent(element.style.left);
+		const top = readPercent(element.style.top);
+		const width = readPercent(element.style.width);
+		const height = readPercent(element.style.height);
+		const frameWidth = mosaicGeometry.width;
+		const frameHeight = mosaicGeometry.height;
+		return {
+			width: frameWidth * width,
+			height: frameHeight * height,
+			// 画幅由 .home-hero__visual 的 flex 居中，偏移是两边的余量一半
+			centerX:
+				(mosaicGeometry.heroWidth - frameWidth) / 2 +
+				frameWidth * (left + width / 2),
+			centerY:
+				(mosaicGeometry.heroHeight - frameHeight) / 2 +
+				frameHeight * (top + height / 2),
+		};
+	};
+
+	/**
+	 * 散落态：落点按 hero 宽高百分比取（可以落在画幅之外、整页各处），
+	 * 再换算成相对格位的位移。
+	 */
+	const getTileScatterTransform = (tile: TileState): TileTransform => {
+		const box = readTileBox(tile.element);
 
 		return {
-			x: normalizedX * travelMultiplier * horizontalRange,
-			y: normalizedY * travelMultiplier * verticalRange,
-			rotation: tile.rotation * 0.12,
-			scaleX: scale,
-			scaleY: scale,
-			blur: 13 + (tile.blur / 5) * 10,
+			x: (mosaicGeometry.heroWidth * tile.scatterX) / 100 - box.centerX,
+			y: (mosaicGeometry.heroHeight * tile.scatterY) / 100 - box.centerY,
+			rotation: tile.scatterRotation,
+			scale: tile.scatterScale,
+			blur: tile.scatterBlur,
+			brightness: tile.scatterBrightness,
+			opacity: tile.scatterOpacity,
 		};
+	};
+
+	const getTileScatterFilter = (transform: {
+		blur: number;
+		brightness: number;
+	}) => `blur(${transform.blur}px) brightness(${transform.brightness})`;
+
+	/** 把碎片钉回散落态：翻面后第一眼看到的就是这一版，也是时间线的起点 */
+	const applyTileScatter = () => {
+		for (const tile of tiles) {
+			const scatter = getTileScatterTransform(tile);
+			gsap.set(tile.element, {
+				x: scatter.x,
+				y: scatter.y,
+				rotation: scatter.rotation,
+				scale: scatter.scale,
+				filter: getTileScatterFilter(scatter),
+				opacity: scatter.opacity,
+			});
+		}
+	};
+
+	/**
+	 * 压字避让：只把「盖住文字一大半」的碎片降到字后面，边角咬进文字区的仍留在字前面。
+	 * 这样既不会整句被糊住，也不至于为了留白在中间挖出一大块空场。
+	 */
+	const syncTileDepth = () => {
+		if (!mosaicLine) return;
+		// 只保护正文那一行：整块还带取景框的内边距，按块算会把覆盖率摊薄
+		const textRow =
+			mosaicLine.querySelector<HTMLElement>(".home-hero__line-row") ??
+			mosaicLine;
+		const heroRect = hero.getBoundingClientRect();
+		const lineRect = textRow.getBoundingClientRect();
+		if (lineRect.width < 1 || lineRect.height < 1) return;
+		const lineLeft = lineRect.left - heroRect.left;
+		const lineTop = lineRect.top - heroRect.top;
+		const lineArea = lineRect.width * lineRect.height;
+
+		for (const tile of tiles) {
+			const box = readTileBox(tile.element);
+			const centerX = (mosaicGeometry.heroWidth * tile.scatterX) / 100;
+			const centerY = (mosaicGeometry.heroHeight * tile.scatterY) / 100;
+			const halfWidth = (box.width * tile.scatterScale) / 2;
+			const halfHeight = (box.height * tile.scatterScale) / 2;
+			const overlapX =
+				Math.min(centerX + halfWidth, lineLeft + lineRect.width) -
+				Math.max(centerX - halfWidth, lineLeft);
+			const overlapY =
+				Math.min(centerY + halfHeight, lineTop + lineRect.height) -
+				Math.max(centerY - halfHeight, lineTop);
+			const coverage =
+				overlapX > 0 && overlapY > 0 ? (overlapX * overlapY) / lineArea : 0;
+			// 只要压到正文就沉到字后面：阈值压到 3%，光擦到边角的那点也一并让开，
+			// 保证任何一截字都不会被照片盖住
+			const zIndex = coverage > 0.03 ? mosaicLineZ - 1 : tile.zIndex;
+			tile.element.style.zIndex = String(zIndex);
+		}
+	};
+
+	/**
+	 * 卡背散片：把落在这一卡范围内的碎片按同一套散落几何画进卡背。
+	 * 尺寸与位置全取布局值（不受 3D 变换影响），所以卡面翻到 180° 站定的那一刻，
+	 * 卡背上的碎片与下面舞台的碎片逐像素重合；卡层再淡出，碎片原样接上，不跳。
+	 */
+	const syncCoverScatter = () => {
+		if (coverScatterLayers.length === 0) return;
+
+		// 每片碎片的尺寸与落点只跟 hero 尺寸有关，先算一遍，再分给各张卡
+		const placements = tiles.map((state) => {
+			const box = readTileBox(state.element);
+			return {
+				state,
+				width: box.width * state.scatterScale,
+				height: box.height * state.scatterScale,
+				x: (mosaicGeometry.heroWidth * state.scatterX) / 100,
+				y: (mosaicGeometry.heroHeight * state.scatterY) / 100,
+			};
+		});
+
+		for (const { layer, isFront, column, row } of coverScatterLayers) {
+			// 卡面原点按「卡缝已收拢」的布局算：翻到 180° 时 --cover-spacing 已经是 0，
+			// 若在这里读 offsetLeft（还带着 3px 卡缝），每列会多算 0.5px，右下最高到 2.5px，
+			// 翻面收尾时整个画面就会朝右下跳一下
+			const cardWidth = mosaicGeometry.heroWidth / coverColumns;
+			const cardHeight = mosaicGeometry.heroHeight / coverRows;
+			if (cardWidth <= 0 || cardHeight <= 0) continue;
+			const cardLeft = column * cardWidth;
+			const cardTop = row * cardHeight;
+
+			const fragments: HTMLElement[] = [];
+			for (const placement of placements) {
+				const { state, width, height } = placement;
+				// 按 z 序分到文字前面或后面，两层拼回去与舞台的叠压关系一致
+				const sourceZ = Number(state.element.style.zIndex) || 0;
+				if (sourceZ >= mosaicLineZ !== isFront) continue;
+				// 落点换算到本卡坐标系（卡面左上角为原点）
+				const centerX = placement.x - cardLeft;
+				const centerY = placement.y - cardTop;
+				// 卡面本身就是裁切框，不相交的碎片画了也看不见，直接跳过
+				if (
+					centerX + width / 2 < 0 ||
+					centerX - width / 2 > cardWidth ||
+					centerY + height / 2 < 0 ||
+					centerY - height / 2 > cardHeight
+				)
+					continue;
+
+				const source = state.element;
+				const fragment = document.createElement("span");
+				fragment.className = "home-hero__cover-fragment";
+				fragment.style.left = `${centerX - width / 2}px`;
+				fragment.style.top = `${centerY - height / 2}px`;
+				fragment.style.width = `${width}px`;
+				fragment.style.height = `${height}px`;
+				fragment.style.zIndex = source.style.zIndex;
+				fragment.style.transform = `rotate(${state.scatterRotation}deg)`;
+				fragment.style.opacity = `${state.scatterOpacity}`;
+				// 舞台那边的模糊写在 filter 里、又被 scale 缩放了一遍，
+				// 卡背这里尺寸是直接给的，模糊得先乘回比例才对得上
+				fragment.style.filter = getTileScatterFilter({
+					blur: state.scatterBlur * state.scatterScale,
+					brightness: state.scatterBrightness,
+				});
+				// 取图规则与舞台碎片同源：同一张图按行列取格
+				fragment.style.setProperty(
+					"--home-hero-tile-bg-x",
+					source.style.getPropertyValue("--home-hero-tile-bg-x"),
+				);
+				fragment.style.setProperty(
+					"--home-hero-tile-bg-y",
+					source.style.getPropertyValue("--home-hero-tile-bg-y"),
+				);
+				const image = document.createElement("span");
+				image.className = "home-hero__mosaic-tile-image";
+				fragment.append(image);
+				fragments.push(fragment);
+			}
+			layer.replaceChildren(...fragments);
+		}
 	};
 
 	const getBaseScrollDistance = () =>
@@ -534,6 +731,10 @@ export function mountHomeHero(): () => void {
 		updatePhotoFrame();
 		const progress = timeline.totalProgress();
 		timeline.totalProgress(0, true);
+		// 落点按 hero 尺寸换算成 px，视口一变就得重算散片位置（舞台与卡背各一份）
+		applyTileScatter();
+		syncTileDepth();
+		syncCoverScatter();
 		timeline.invalidate();
 		timeline.totalProgress(progress, true);
 	};
@@ -543,6 +744,9 @@ export function mountHomeHero(): () => void {
 
 		measureMosaic();
 		updatePhotoFrame();
+		applyTileScatter();
+		syncTileDepth();
+		syncCoverScatter();
 		gsap.set(mosaic, {
 			x: 0,
 			y: 0,
@@ -551,7 +755,8 @@ export function mountHomeHero(): () => void {
 		});
 		gsap.set(mosaicComplete, { autoAlpha: 0 });
 		// 先记录 CSS 的 display，卸载时才能清掉延迟 fromTo 留下的内联起点。
-		gsap.set(mosaicGrid, { display: "block" });
+		// 封面态碎片整层不可见：卡缝里不漏色，翻面时再由翻面时间线放出来。
+		gsap.set(mosaicGrid, { display: "block", autoAlpha: 0 });
 		if (dialogueAnchor) {
 			const corner = getDialoguePhotoOffset();
 			gsap.set(dialogueAnchor, {
@@ -567,28 +772,28 @@ export function mountHomeHero(): () => void {
 		});
 
 		timeline.to({}, { duration: 1 });
-		// 首屏不再摆散片，入场从时间线开头就起步，翻完面一滚就能看到碎片聚拢
+		// 碎片一开始就散落在整页各处（近大远小、近清晰远发虚），
+		// 滚动时逐片滑向格位：滑动 + 放大 + 模糊与压暗一起退掉，拼合完整图
 		for (const tile of tiles) {
 			const start = 0.02 + tile.order * 0.02;
+			// 起始值走函数：refresh 后 invalidate 会重新取值，视口变了散点也跟着换
 			timeline.fromTo(
 				tile.element,
 				{
-					x: () => getTileEntranceTransform(tile).x,
-					y: () => getTileEntranceTransform(tile).y,
-					rotation: () => getTileEntranceTransform(tile).rotation,
-					scaleX: () => getTileEntranceTransform(tile).scaleX,
-					scaleY: () => getTileEntranceTransform(tile).scaleY,
-					filter: () => `blur(${getTileEntranceTransform(tile).blur}px)`,
-					autoAlpha: 0,
+					x: () => getTileScatterTransform(tile).x,
+					y: () => getTileScatterTransform(tile).y,
+					rotation: () => getTileScatterTransform(tile).rotation,
+					scale: () => getTileScatterTransform(tile).scale,
+					filter: () => getTileScatterFilter(getTileScatterTransform(tile)),
+					opacity: () => getTileScatterTransform(tile).opacity,
 				},
 				{
 					x: 0,
 					y: 0,
 					rotation: 0,
-					scaleX: 1,
-					scaleY: 1,
-					filter: "blur(0px)",
-					autoAlpha: 1,
+					scale: 1,
+					filter: "blur(0px) brightness(1)",
+					opacity: 1,
 					duration: 0.09,
 					ease: "power3.inOut",
 					immediateRender: false,
@@ -603,6 +808,14 @@ export function mountHomeHero(): () => void {
 			{ autoAlpha: 1, duration: 0.03, ease: "none" },
 			0.72,
 		);
+		if (mosaicLine) {
+			// 碎片往格位收拢时那行字先退场，别被压成碎片缝里的残影
+			timeline.to(
+				mosaicLine,
+				{ autoAlpha: 0, duration: 0.1, ease: "power1.out" },
+				0.3,
+			);
+		}
 		// 整图与碎片完全对齐后隐藏碎片 DOM，避免 24 个合成层随整图缩放继续绘制。
 		timeline.fromTo(
 			mosaicGrid,
@@ -943,6 +1156,19 @@ export function mountHomeHero(): () => void {
 						ease: "power1.out",
 					},
 					toStage ? 0 : flip.duration() - COVER_SEAM_FADE,
+				);
+			}
+			// 碎片层：翻面一开始就浮现（被卡面遮着看不见），
+			// 翻回来则等卡面快转正再收掉
+			if (mosaicGrid) {
+				flip.to(
+					mosaicGrid,
+					{
+						autoAlpha: toStage ? 1 : 0,
+						duration: toStage ? COVER_STAGE_SHOW : COVER_STAGE_HIDE,
+						ease: "power1.out",
+					},
+					toStage ? 0 : COVER_STAGE_HIDE_TIME,
 				);
 			}
 			return flip;

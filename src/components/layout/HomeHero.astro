@@ -15,7 +15,15 @@ const bio = Array.isArray(homeConfig.bio)
 	? homeConfig.bio[0] || ""
 	: homeConfig.bio || "";
 const puzzle = createHeroPuzzleLayout();
+// 拼图中间那句说明：舞台与卡背印同一句，翻面与悬停翻牌都能看到
+const mosaicLine = i18n(I18nKey.homeMosaicLine);
 const { rows, columns, seed, ...mosaicMotion } = hero.mosaic;
+// 画幅拼图的取图变量提到整段 hero 上：舞台碎片和卡背印花共用同一套取图规则
+const mosaicStyle = [
+	`--home-hero-mosaic-image: url("${hero.photo.main.image}")`,
+	`--home-hero-mosaic-columns: ${columns}`,
+	`--home-hero-mosaic-rows: ${rows}`,
+].join(";");
 const runtimeConfig = {
 	mosaic: mosaicMotion,
 	rain: {
@@ -37,6 +45,7 @@ const introCards = intro
 	id="home-hero"
 	data-home-hero
 	data-hero-config={JSON.stringify(runtimeConfig)}
+	style={mosaicStyle}
 >
 	<svg
 		class="home-hero__puzzle"
@@ -73,6 +82,7 @@ const introCards = intro
 	<HeroMosaic
 		image={hero.photo.main.image}
 		config={{ rows, columns, seed }}
+		line={mosaicLine}
 		mainAuthor={hero.photo.main.author ?? ""}
 		overlay={hero.photo.overlay}
 	/>
@@ -82,10 +92,16 @@ const introCards = intro
 		<h1>{title}{i18n(I18nKey.techBlogSuffix)}</h1>
 		{occupation && <p>{occupation}</p>}
 		{bio && <p>{bio}</p>}
+		<p>{mosaicLine}</p>
 	</header>
 
 	<!-- 封面卡面压在拼图散片之上，滑动翻面后让位给拼合阶段 -->
-	<HeroCover title={title} note={bio || occupation} puzzleViewBox={puzzle.viewBox} />
+	<HeroCover
+		title={title}
+		note={bio || occupation}
+		line={mosaicLine}
+		puzzleViewBox={puzzle.viewBox}
+	/>
 
 	{
 		introCards.length > 0 && (

@@ -1,5 +1,6 @@
 enum I18nKey {
 	home = "home",
+	homeMosaicLine = "homeMosaicLine",
 	about = "about",
 	archive = "archive",
 	archiveTime = "archiveTime",

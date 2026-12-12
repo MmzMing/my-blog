@@ -1,11 +1,15 @@
 ---
+import HeroMosaicLine from "@components/layout/HeroMosaicLine.astro";
+
 interface Props {
 	title: string;
 	note?: string;
+	/** 卡背印的那句拼图说明，与舞台同一句 */
+	line?: string;
 	puzzleViewBox: string;
 }
 
-const { title, note, puzzleViewBox } = Astro.props;
+const { title, note, line, puzzleViewBox } = Astro.props;
 const COVER_COLUMNS = 6;
 const COVER_ROWS = 6;
 
@@ -29,6 +33,8 @@ const coverStyle = [
 <div
 	class="home-hero__cover"
 	data-hero-cover
+	data-cover-columns={COVER_COLUMNS}
+	data-cover-rows={COVER_ROWS}
 	aria-hidden="true"
 	style={coverStyle}
 >
@@ -37,6 +43,8 @@ const coverStyle = [
 			tiles.map((tile) => (
 				<div
 					class="home-hero__cover-tile"
+					data-cover-column={tile.column}
+					data-cover-row={tile.row}
 					style={[
 						`--cover-offset-x: calc(-${tile.column} * 100% - ${tile.column} * var(--cover-gap));`,
 						`--cover-offset-y: calc(-${tile.row} * 100% - ${tile.row} * var(--cover-gap));`,
@@ -59,6 +67,28 @@ const coverStyle = [
 							>
 								<use href="#home-hero-puzzle-seams" />
 							</svg>
+							{/* 卡背印花：散落的照片碎片。几何由控制器按舞台那套散落坐标灌入，
+							    翻到 180° 时与下面的碎片逐像素重合，翻完卡层淡出即可无缝接上。
+							    拆成前后两层，中间夹那行说明文字，叠压关系与舞台一致 */}
+							<div
+								class="home-hero__cover-scatter home-hero__cover-scatter--behind"
+								data-hero-cover-scatter="behind"
+								aria-hidden="true"
+							>
+							</div>
+							{
+								line && (
+									<div class="home-hero__cover-word" aria-hidden="true">
+										<HeroMosaicLine line={line} />
+									</div>
+								)
+							}
+							<div
+								class="home-hero__cover-scatter home-hero__cover-scatter--front"
+								data-hero-cover-scatter="front"
+								aria-hidden="true"
+							>
+							</div>
 						</div>
 					</div>
 				</div>
