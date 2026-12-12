@@ -78,12 +78,13 @@ if (title === siteConfig.title) {
 		: siteConfig.title;
 }
 
-// og:image 三级优先（对齐上游 Firefly 的顺序）：构建期生成的 OG 卡片图 → 显式传入的真实
-// 封面 → 站点默认卡片。OG 卡片图必须排在封面之前：封面经 Astro 图片服务转成 WebP，而 QQ /
-// 微信等国内抓取器对 WebP 渲染不稳定，卡片常常有标题没图。
-// 非文章页也走构建期生成的 /og/default.png（1200x630），避免方形默认图被平台按 1.91:1 裁切。
+// og:image 三级优先：构建期归一化的 1200x630 分享图 → 显式传入的封面 → 站点默认图。
+// 分享图排在封面之前：页面封面经 Astro 图片服务转成 WebP，而 QQ / 微信等国内抓取器对
+// WebP 渲染不稳定，卡片常常有标题没图；/og/<slug>.jpg 的内容就是同一张封面，只是
+// 构建期裁成 1.91:1 的 JPEG，视觉上不损失，抓取上更稳。
+// 非文章页也走 /og/default.jpg（1200x630），避免方形默认图被平台按 1.91:1 裁切。
 const fallbackOgImageUrl = siteConfig.generateOgImages
-	? new URL("/og/default.png", Astro.site).toString()
+	? new URL("/og/default.jpg", Astro.site).toString()
 	: new URL(siteConfig.defaultOgImage, Astro.site).toString();
 
 const usesGeneratedOgImage =
@@ -91,7 +92,7 @@ const usesGeneratedOgImage =
 
 const ogImageUrl =
 	(siteConfig.generateOgImages && postSlug
-		? new URL(`/og/${postSlug}.png`, Astro.site).toString()
+		? new URL(`/og/${postSlug}.jpg`, Astro.site).toString()
 		: "") ||
 	ogImage ||
 	fallbackOgImageUrl;
