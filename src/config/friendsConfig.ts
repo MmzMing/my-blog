@@ -705,6 +705,15 @@ export const friendsConfig: FriendLink[] = [
 		weight: 5,
 		enabled: true,
 	},
+	{
+		title: "Rawley",
+		imgurl: "https://rawley.top/upload/avatar.jpg",
+		desc: "从大数据到小想法，一个小镇做题家的自留地",
+		siteurl: "https://rawley.top",
+		tags: ["Blog"],
+		weight: 5,
+		enabled: true,
+	},
 ];
 
 // 获取启用的友链并进行排序
