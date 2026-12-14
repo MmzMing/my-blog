@@ -288,13 +288,13 @@ docker-compose 中设置了 `MODE=astrbot`，NapCat 启动后会 **自动连接 
 
 ### 2、使用女娲 Skill 蒸馏人格
 
-[女娲（nuwa-skill）](https://github.com/alchaincyf/nuwa-skill) 是一个 Claude Code Skill，能自动调研并「蒸馏」任何人的思维方式——不是角色扮演，而是提取对方的**认知操作系统**。
+[女娲（nuwa-skill）](https://github.com/alchaincyf/nuwa-skill) 是一个 Claude Code Skill，能自动调研并「蒸馏」任何人的思维方式：不是角色扮演，而是提取对方的**认知操作系统**。
 
 蒸馏五层内容：
 
 | 层次 | 说明 |
 |---|---|
-| **怎么说话** | 表达 DNA——语气、节奏、用词偏好 |
+| **怎么说话** | 表达 DNA：语气、节奏、用词偏好 |
 | **怎么想** | 心智模型、认知框架 |
 | **怎么判断** | 决策启发式 |
 | **什么不做** | 反模式、价值观底线 |
@@ -333,7 +333,7 @@ npx skills add alchaincyf/nuwa-skill
 | 张雪峰 | 教育/职业规划 | `npx skills add alchaincyf/zhangxuefeng-skill` |
 | 特朗普 | 谈判/权力/传播 | `npx skills add alchaincyf/trump-skill` |
 
-> 女娲蒸馏的是**认知框架**，不是语录复读。Naval 用「欲望即合同」分析精力分配，马斯克用「渐近极限法」质疑获客漏斗——它们是用名人的思维模型帮你分析问题。
+> 女娲蒸馏的是**认知框架**，不是语录复读。Naval 用「欲望即合同」分析精力分配，马斯克用「渐近极限法」质疑获客漏斗。它们是用名人的思维模型帮你分析问题。
 >
 > **局限性**：蒸馏不了直觉和灵感，只能基于公开信息，捕捉的是截止调研时间的快照。
 
@@ -569,8 +569,8 @@ docker compose up -d      # 重启容器（数据不会丢失）
 
 ## 十一、参考资料
 
-- [AstrBot GitHub](https://github.com/AstrBotDevs/AstrBot) — AstrBot 官方仓库
-- [NapCat GitHub](https://github.com/NapNeko/NapCatQQ) — NapCat 官方仓库
-- [AstrBot 文档](https://astrbot.app) — 官方文档站点
-- [女娲 Skill](https://github.com/alchaincyf/nuwa-skill) — 人格蒸馏 Skill，提取任何人思维方式
-- [Bloome](https://www.bloome.im) — 多 Agent 智囊团，不想自己蒸馏可以直接用
+- [AstrBot GitHub](https://github.com/AstrBotDevs/AstrBot)：AstrBot 官方仓库
+- [NapCat GitHub](https://github.com/NapNeko/NapCatQQ)：NapCat 官方仓库
+- [AstrBot 文档](https://astrbot.app)：官方文档站点
+- [女娲 Skill](https://github.com/alchaincyf/nuwa-skill)：人格蒸馏 Skill，提取任何人思维方式
+- [Bloome](https://www.bloome.im)：多 Agent 智囊团，不想自己蒸馏可以直接用

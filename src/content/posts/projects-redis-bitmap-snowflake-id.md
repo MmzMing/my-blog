@@ -97,7 +97,7 @@ offset 经哈希取模后均匀分布在 0 ~ 42.9 亿之间，期望值约 21.4 
 
 ### 3、为什么后续操作快？
 
-Key 一旦存在，内存已分配完毕，后续 SETBIT/GETBIT 都是 O(1)，所以第二次及之后操作正常。这也解释了为什么问题容易被忽视——开发/测试时第二次操作就正常了，只有"首次"才会暴露。
+Key 一旦存在，内存已分配完毕，后续 SETBIT/GETBIT 都是 O(1)，所以第二次及之后操作正常。这也解释了为什么问题容易被忽视：开发/测试时第二次操作就正常了，只有"首次"才会暴露。
 
 ### 4、能否缩小 Offset 范围？
 
@@ -163,7 +163,7 @@ userId → hash64() 散列 → % (2^32 - 1) → offset
 
 有人可能想：雪花 ID 是递增的，早期用户的 ID 较小，offset 不会太大？
 
-**不对**——因为 `hash64()` 打散了原始 ID 的递增特性：
+**不对**，因为 `hash64()` 打散了原始 ID 的递增特性：
 
 ```
 userId=1         → hash64 → 0x7A3B2C1D4E5F6A7B → % 2^32 → 1,823,456,789
@@ -175,7 +175,7 @@ userId=100       → hash64 → 0xFEDCBA0987654321 → % 2^32 → 987,654,321
 
 ### 4、如果不用哈希，直接用雪花 ID 做 offset 呢？
 
-更糟——雪花 ID 本身就是 19 位数字（~2^61），远超 Bitmap offset 上限 2^32，直接用会报错：
+更糟：雪花 ID 本身就是 19 位数字（~2^61），远超 Bitmap offset 上限 2^32，直接用会报错：
 
 ```
 ERR bit offset is not an integer or out of range
@@ -243,7 +243,7 @@ collect:bit:2:10086  → slot C → 节点 3
 - CPU 压力（memset 清零）
 - 网络压力（响应延迟导致连接堆积）
 
-而其他节点完全空闲——**典型的数据倾斜**。
+而其他节点完全空闲，**典型的数据倾斜**。
 
 ### 3、KEYS 命令的集群隐患
 
@@ -328,7 +328,7 @@ redisTemplate.opsForValue().set(key, bitmap.serialize());
 
 #### 2.3 方式 C：Lua 脚本
 
-不可行——Redis 内置 Lua 不支持 RoaringBitmap 库。
+不可行，Redis 内置 Lua 不支持 RoaringBitmap 库。
 
 ### 3、RoaringBitmap 结论
 

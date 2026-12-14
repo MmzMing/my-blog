@@ -315,8 +315,3 @@ location 中只要出现一个 `add_header`，server 级的所有 `add_header` �
 - [Chrome for Developers：Lighthouse overview](https://developer.chrome.com/docs/lighthouse/overview)
 - [晨鹤部落格：Nginx HTTPS 性能优化（OCSP Stapling）](https://chenhe.me/zh/posts/nginx-https-optimization/)
 - [Huckabuy：Page Speed Statistics（加载 1s 到 3s 跳出率 +32% 口径）](https://huckabuy.com/20-important-page-speed-bounce-rate-and-conversion-rate-statistics/)
-
----
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

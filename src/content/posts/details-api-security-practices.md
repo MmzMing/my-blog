@@ -563,8 +563,3 @@ flowchart LR
 - [JavaGuide：数据脱敏方案总结](https://javaguide.cn/system-design/security/data-desensitization.html)
 - [houbb/sensitive-word：Java 敏感词处理库](https://github.com/houbb/sensitive-word)
 - 本站相关文章：《Token 存储与 JWT 设计》《OAuth2 第三方登录》
-
----
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

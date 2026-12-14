@@ -280,7 +280,7 @@ Redis Key 设计（在中流量基础上追加）：
 | `cnt:{targetType}:{targetId}:b{0..15}` | String | — | 待聚合增量 | 热点计数增量桶，随机 INCR，聚合 worker 用 GETDEL 取走后累加进读 Key |
 | `user_like:{userId}` | Hash | `targetType:targetId` | 1 / 0 | 用户维度冗余，可选 |
 
-分桶动机：「一个内容一个 Key」在参与量到百万级时踩两个雷——大 Key（500 万成员约 200 MB，DEL 与 rehash 阻塞秒级）和热 Key（单 Key 落单分片，热点流量打满一台节点）。状态桶按 userId 整除 1 万计算桶号，Key 天然散列到不同节点，两个问题一次解决；计数增量桶随机写入，聚合 worker 每 500 ms 用 GETDEL 取走增量（取走即清零，原子完成，避免读与清之间丢计数），一次 HINCRBY 累加进读 Key，读侧无放大。
+分桶动机：「一个内容一个 Key」在参与量到百万级时踩两个雷：大 Key（500 万成员约 200 MB，DEL 与 rehash 阻塞秒级）和热 Key（单 Key 落单分片，热点流量打满一台节点）。状态桶按 userId 整除 1 万计算桶号，Key 天然散列到不同节点，两个问题一次解决；计数增量桶随机写入，聚合 worker 每 500 ms 用 GETDEL 取走增量（取走即清零，原子完成，避免读与清之间丢计数），一次 HINCRBY 累加进读 Key，读侧无放大。
 
 知乎 Redis 平台 1.6 万实例支撑 2,000 万 QPS 的演进路径是「单机 / 主从 → Cluster → 客户端多级缓存」，与本方案方向一致，本方案没有引入该路径之外的组件。
 
@@ -411,18 +411,18 @@ sequenceDiagram
 
 ## 参考资料
 
-- [Three Ways to Maintain Cache Consistency — Redis 官方博客](https://redis.io/blog/three-ways-to-maintain-cache-consistency/)
-- [Cache-Aside Pattern — Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside)
-- [缓存与数据库一致性 — 小林 coding](https://www.xiaolincoding.com/redis/architecture/mysql_redis_consistency.html)
-- [Cache Consistency Tutorial — DTM](https://dtm.pub/app/cache.html)
-- [Redis & MySQL 双写一致性方案对比 — 阿里云开发者社区](https://developer.aliyun.com/article/1270662)
+- [Three Ways to Maintain Cache Consistency](https://redis.io/blog/three-ways-to-maintain-cache-consistency/)（Redis 官方博客）
+- [Cache-Aside Pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside)（Azure Architecture Center）
+- [缓存与数据库一致性](https://www.xiaolincoding.com/redis/architecture/mysql_redis_consistency.html)（小林 coding）
+- [Cache Consistency Tutorial](https://dtm.pub/app/cache.html)（DTM）
+- [Redis & MySQL 双写一致性方案对比](https://developer.aliyun.com/article/1270662)（阿里云开发者社区）
 - [京东毫秒级热 key 探测框架设计与实践](https://developer.jdcloud.com/article/2855)
 - [支撑百亿级访问微博 Feed 平台的缓存架构及演进之路（QCon 演讲）](https://pic.huodongjia.com/ganhuodocs/2017-08-11/1502416969.19.pdf)
 - [从单机到 2000 万 QPS：知乎 Redis 平台发展与演进](https://zhuanlan.zhihu.com/p/48694169)
-- [Redis 生产架构选型全攻略：从单机到集群 — 百度智能云](https://cloud.baidu.com/article/4117948)
-- [API 响应缓存 — Apache APISIX 官方教程](https://apisix.apache.org/zh/docs/apisix/tutorials/cache-api-responses/)
-- [Keeping things fresh with stale-while-revalidate — web.dev](https://web.dev/articles/stale-while-revalidate)
-- [Understanding Stale-While-Revalidate — DebugBear](https://www.debugbear.com/docs/stale-while-revalidate)
+- [Redis 生产架构选型全攻略：从单机到集群](https://cloud.baidu.com/article/4117948)（百度智能云）
+- [API 响应缓存](https://apisix.apache.org/zh/docs/apisix/tutorials/cache-api-responses/)（Apache APISIX 官方教程）
+- [Keeping things fresh with stale-while-revalidate](https://web.dev/articles/stale-while-revalidate)（web.dev）
+- [Understanding Stale-While-Revalidate](https://www.debugbear.com/docs/stale-while-revalidate)（DebugBear）
 - [vercel/swr#558：revalidate 与浏览器 HTTP 缓存的冲突](https://github.com/vercel/swr/discussions/558)
 - [RFC 9111：HTTP Caching](https://httpwg.org/specs/rfc9111.html)
-- [什么是缓存雪崩、击穿、穿透 — 小林 coding](https://www.xiaolincoding.com/redis/cluster/cache_problem.html)
+- [什么是缓存雪崩、击穿、穿透](https://www.xiaolincoding.com/redis/cluster/cache_problem.html)（小林 coding）

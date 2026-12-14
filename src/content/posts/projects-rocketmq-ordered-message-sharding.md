@@ -349,6 +349,3 @@ public class OrderStatusConsumer {
 - [TCP 协议消息重试策略 | 阿里云文档（顺序消费 Integer.MAX_VALUE 默认值、挂起间隔）](https://help.aliyun.com/zh/apsaramq-for-rocketmq/cloud-message-queue-rocketmq-4-x-series/developer-reference/message-retry)
 - [消息幂等（去重）通用解决方案 | jaskey](https://jaskey.github.io/blog/2020/06/08/rocketmq-message-dedup/)
 - [RocketMQ 消息顺序性：从原理到实战的完整解决方案 | 掘金（失败分类、队列级监控、状态机校验思路的参考来源）](https://juejin.cn/post/7511725503435669542)
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

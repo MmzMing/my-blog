@@ -455,8 +455,3 @@ public R collect(@RequestParam String collectCode, CollectContext ctx) {
 - [Java Language Specification, §8.9 Enum Types](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.9)
 - [Oracle Java Tutorials: Enum Types](https://docs.oracle.com/javase/tutorial/java/javaOO/enum.html)
 - [MyBatis-Plus 通用枚举（@EnumValue）](https://baomidou.com/guides/faq/#%E4%B8%BA%E4%BB%80%E4%B9%88%E8%87%AA%E5%AE%9A%E4%B9%89%E6%9E%9A%E4%B8%BE%E7%B1%BB%E5%9E%8B%E4%B8%8D%E7%94%9F%E6%95%88)
-
----
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

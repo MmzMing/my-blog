@@ -45,7 +45,7 @@ wikiExclude: true
 
 ## 三、文档分块策略
 
-直接把整篇文章向量化效果差——一篇 3000 字的文章，embedding 模型只能捕捉到主题，丢失细节。
+直接把整篇文章向量化效果差：一篇 3000 字的文章，embedding 模型只能捕捉到主题，丢失细节。
 
 做法是按 Markdown heading 切段：
 
@@ -152,7 +152,7 @@ for sep in separators:
 3. 调用 embedding API 生成向量
 4. 批量写入 Cloudflare Vectorize
 
-支持增量更新——通过 `.vectorize-manifest.json` 记录每篇文章的内容 hash，只处理新增/修改/删除的文章。具体用法和底层 API 见下文「向量索引上传」小节。
+支持增量更新：通过 `.vectorize-manifest.json` 记录每篇文章的内容 hash，只处理新增/修改/删除的文章。具体用法和底层 API 见下文「向量索引上传」小节。
 
 ### 2、Embedding 来源
 
@@ -322,7 +322,7 @@ const results = await env.VECTORIZE.query(queryVector, {
 
 ### 4、Prompt 拼接与 system 注入防护
 
-系统提示（system prompt）决定了 AI 的人格和行为准则。如果用户通过构造请求在 `history` 中插入 `role: "system"` 的消息，就可能覆盖或绕过预设人格——这称为 **system 注入攻击**。
+系统提示（system prompt）决定了 AI 的人格和行为准则。如果用户通过构造请求在 `history` 中插入 `role: "system"` 的消息，就可能覆盖或绕过预设人格，这称为 **system 注入攻击**。
 
 防护措施：在拼接 messages 之前，过滤掉 history 中所有 `role === "system"` 的条目，确保只有服务端硬编码的 systemPrompt 生效：
 
@@ -396,8 +396,8 @@ interface SessionMeta {
 ```
 
 localStorage 存储策略：
-- `ai-chat:sessions` — 会话元数据列表（JSON 数组）
-- `ai-chat:session:{id}` — 单个会话的完整消息记录
+- `ai-chat:sessions`：会话元数据列表（JSON 数组）
+- `ai-chat:session:{id}`：单个会话的完整消息记录
 
 #### 1.2 新建会话
 
@@ -554,7 +554,7 @@ onMount(() => {
 
 **1. 向量维度不一致**
 
-构建脚本用第三方 API 生成 1024 维向量，但 Vectorize 索引创建时指定了 768 维（Workers AI 的默认值）——写入直接报错。必须保证 `VECTORIZE_DIM` 和索引创建时的 `--dimensions` 一致。
+构建脚本用第三方 API 生成 1024 维向量，但 Vectorize 索引创建时指定了 768 维（Workers AI 的默认值），写入直接报错。必须保证 `VECTORIZE_DIM` 和索引创建时的 `--dimensions` 一致。
 
 **2. Embedding URL 拼接**
 

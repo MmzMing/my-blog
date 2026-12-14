@@ -507,8 +507,3 @@ Spring Boot 会为容器中的 `ThreadPoolTaskExecutor` Bean 自动注册 Microm
 - [Stack Overflow：Controlling async processing rate with virtual threads](https://stackoverflow.com/questions/78112964/controlling-async-processing-rate-in-spring-boot-with-virtual-threads)
 - [GitHub Issue spring-boot#48285：TaskExecutor 的 MDC 自动传播议题](https://github.com/spring-projects/spring-boot/issues/48285)
 - 本站相关文章：《Java 线程池配置指南》（池参数与监控闭环）、《虚拟线程与异步编排》（虚拟线程适用边界）
-
----
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

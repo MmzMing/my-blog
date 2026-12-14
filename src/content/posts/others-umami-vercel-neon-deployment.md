@@ -183,8 +183,3 @@ Umami 后台 → Settings → Websites → 你的网站 → **Data retention**�
 ## 五、更新 Umami 版本
 
 进入 Fork 的 GitHub 仓库 → **Sync fork → Update branch**，Vercel 自动检测变更并重新部署。
-
----
-
-> [!NOTE] 提示
-> 如果这篇文章对你有帮助，欢迎点赞收藏。有问题欢迎评论区交流。

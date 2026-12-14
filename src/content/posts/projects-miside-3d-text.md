@@ -57,7 +57,7 @@ draft: false
 
 ## 核心实现原理
 
-### 1. 字形分割 — Intl.Segmenter
+### 1. 字形分割（Intl.Segmenter）
 
 使用浏览器原生 `Intl.Segmenter` 按书写单位分割文本，确保中文单字、拉丁字母、emoji 序列（如 👨‍👩‍👧‍👦）不被拆散。
 
@@ -68,7 +68,7 @@ function segmentGraphemes(value: string) {
 }
 ```
 
-### 2. 确定性随机 — 种子哈希 + Fisher-Yates
+### 2. 确定性随机（种子哈希 + Fisher-Yates）
 
 同一短语每次生成完全一致的动画序列，保证可复现。使用 FNV-1a 哈希将短语转为种子，再用线性同余生成器产生伪随机数。
 
@@ -85,7 +85,7 @@ flowchart LR
     F --> H
 ```
 
-### 3. 排版 — 锚点居中 + 自动换行
+### 3. 排版（锚点居中 + 自动换行）
 
 每个短语以一个 3D 空间锚点为中心，字形按行向左右均匀展开，上下居中。支持宽窄字符（如 `i` 与 `W` 宽度不同）和自动换行。
 
@@ -100,7 +100,7 @@ return line.map((glyph) => {
 });
 ```
 
-### 4. 时序状态机 — 四阶段生命周期
+### 4. 时序状态机（四阶段生命周期）
 
 每个字形经历四个阶段，由 `advanceTimelineGlyph` 纯函数驱动：
 
@@ -116,7 +116,7 @@ hidden ──(showAt)──→ held ──(releaseAt)──→ dynamic ──(cl
 - **held → dynamic**：Fisher-Yates 打乱释放顺序，实现凌乱飘散效果
 - **dynamic → clearing**：触发条件：超出边界（y < -2.2）、物理休眠（settle）、短语数量超限、手动 clear
 
-### 5. 物理模拟 — Rapier 集成
+### 5. 物理模拟（Rapier 集成）
 
 使用 `@react-three/rapier` 将每个字形作为独立刚体，释放时施加冲量和角速度。
 

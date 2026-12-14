@@ -143,7 +143,7 @@ flowchart LR
 | 水平扩展 | 需 Sticky Session 或集中式 Session Store | 任意节点可本地验签 | JWT |
 | 跨域 / 跨服务 | Cookie 跨域限制多 | Header 传递无跨域问题 | JWT |
 | 主动吊销 | 删除 Session 即可 | 需额外黑名单 / 白名单 | Session |
-| 网络开销 | 仅传递 Session ID（约 50 B） | 传递完整 Token（约 500–800 B） | Session |
+| 网络开销 | 仅传递 Session ID（约 50 B） | 传递完整 Token（约 500-800 B） | Session |
 | 移动端适配 | Cookie 对 App 不友好 | Header 方式通用 | JWT |
 
 **选择 JWT 的原因**：
@@ -159,7 +159,7 @@ ZSK-Cloud 基于 Spring Cloud 微服务，网关与多个业务服务独立部�
 | 持久性 | 可控过期 | 永久（需手动清理） | 刷新即丢失 |
 | 跨标签页 | 同域共享 | 同域共享 | 各标签页独立 |
 | 跨域 | 受限 | 独立存储 | 独立存储 |
-| 容量 | 4 KB | 5–10 MB | 无硬限制 |
+| 容量 | 4 KB | 5-10 MB | 无硬限制 |
 | 自动携带 | 浏览器自动 | 需手动设置 Header | 需拦截器 |
 
 **选择 Cookie + Pinia 分层存储的原因**：
@@ -764,7 +764,7 @@ JWT 验签是 CPU 密集型操作。建议：
 ### 3、前端体验
 
 1. **并发刷新控制**：通过 `isRefreshing` 标志 + 请求队列，避免多个 401 同时触发多次 `/auth/refresh`。
-2. **预刷新策略**：在 Access Token 过期前 1–2 min 主动调用刷新接口，减少用户操作被 401 中断的概率。
+2. **预刷新策略**：在 Access Token 过期前 1-2 min 主动调用刷新接口，减少用户操作被 401 中断的概率。
 3. **多标签页同步**：使用 `BroadcastChannel` 通知其他标签页登录状态变化，避免重复刷新。
 
 ---
@@ -781,7 +781,7 @@ HttpOnly 阻断 JavaScript 读取 Cookie，但 XSS 仍可发起已认证请求�
 
 ### 2、Q2：Cookie 4 KB 限制是否足够？
 
-RS256 签名的 JWT 通常在 500–800 B，远小于 4 KB。若 Claims 过多导致超限，应精简 Claims，禁止在 JWT 中存放角色 / 权限列表。
+RS256 签名的 JWT 通常在 500-800 B，远小于 4 KB。若 Claims 过多导致超限，应精简 Claims，禁止在 JWT 中存放角色 / 权限列表。
 
 ### 3、Q3：JWT Claims 为什么不存放角色和权限？
 

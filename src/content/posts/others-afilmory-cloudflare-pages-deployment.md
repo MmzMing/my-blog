@@ -391,9 +391,9 @@ git push
 
 ## 参考资料
 
-- [Afilmory GitHub 仓库](https://github.com/afilmory/afilmory) — 官方仓库与自托管说明
-- [Afilmory 官方文档](https://docs.afilmory.art) — 部署与配置文档
-- [Cloudflare R2 文档](https://developers.cloudflare.com/r2/) — 对象存储与自定义域名
-- [Cloudflare Pages 文档](https://developers.cloudflare.com/pages/) — Git 连接与构建配置
-- [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/) — 子域用第三方 DNS 的 CNAME 接入
-- [EdgeOne 添加加速域名](https://cloud.tencent.com/document/product/1552/70824) — 源站类型、回源 HOST 与备案要求
+- [Afilmory GitHub 仓库](https://github.com/afilmory/afilmory)：官方仓库与自托管说明
+- [Afilmory 官方文档](https://docs.afilmory.art)：部署与配置文档
+- [Cloudflare R2 文档](https://developers.cloudflare.com/r2/)：对象存储与自定义域名
+- [Cloudflare Pages 文档](https://developers.cloudflare.com/pages/)：Git 连接与构建配置
+- [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)：子域用第三方 DNS 的 CNAME 接入
+- [EdgeOne 添加加速域名](https://cloud.tencent.com/document/product/1552/70824)：源站类型、回源 HOST 与备案要求
