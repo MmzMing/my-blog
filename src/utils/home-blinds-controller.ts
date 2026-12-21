@@ -1,36 +1,14 @@
-import {
-	type BubbleMessage,
-	loadCommentBubbles,
-	startBubbleWall,
-} from "@/utils/home-blinds-bubble-controller";
-import { startBlindsImageRail } from "@/utils/home-blinds-image-rail-controller";
-import { startBlindsMarquee } from "@/utils/home-blinds-marquee-controller";
 import { requestScrollTriggerRefresh } from "@/utils/scroll-trigger-refresh";
 import { scrollConsumedBy } from "@/utils/scroll-utils";
 
 type Gsap = typeof import("gsap")["gsap"];
 type ScrollTriggerPlugin = typeof import("gsap/ScrollTrigger")["ScrollTrigger"];
 type ScrollTriggerInstance = ReturnType<ScrollTriggerPlugin["create"]>;
-type GsapTimeline = ReturnType<Gsap["timeline"]>;
-
-type HomeBlindsRuntimeConfig = {
-	scenes: {
-		sceneCount: number;
-		bubbleMessages: BubbleMessage[];
-		commentBubble: {
-			enabled: boolean;
-			serverURL: string;
-			lang: string;
-			weight: number;
-		};
-	};
-};
 
 type SetupContext = {
 	root: HTMLElement;
 	gsap: Gsap;
 	ScrollTrigger: ScrollTriggerPlugin;
-	config: HomeBlindsRuntimeConfig;
 	signal: AbortSignal;
 };
 
@@ -42,9 +20,9 @@ const REVEAL_CATCH_UP_DURATION = 1.02;
 const STAGE_MIN_DURATION = 0.14;
 /* 一次跨度再大也在这个时长内收尾，减速曲线前段本来就快，不必拖长 */
 const STAGE_MAX_DURATION = 0.62;
-/* 第一幕滚动区间（0～1 对应「遮罩揭开 → 图片交给首张明信片」）：
+/* 第一幕滚动区间（0～1 对应「遮罩揭开 → 图片交给横向画卷」）：
    遮罩退场 → 正文逐词消失、技术栈飞入列表 →
-   图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进明信片图框。
+   图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进画卷首幅取景框。
    每段占多少滚动由「这一段有多少动作」决定：正文、碎片这类连续运动给长，
    淡入淡出与交接给短，避免「滚半屏没动静、再滚一下连跳三拍」。 */
 const ENTRY_END = 0.07;
@@ -60,19 +38,17 @@ const OPEN_END = 0.675;
 /** 竖向扩张到 1/3、左右「以 / 及」入场时，技术栈就开始缩成横排 */
 const ROW_START = 0.6;
 const ROW_END = 0.765;
-/** 三颗批注气泡错峰入场：同一帧一起弹出来，才是「突兀」的根源 */
+/** 图片张开后依次标出编号、引线和两侧的文字。 */
 const ASIDE_ENTER_START = 0.665;
-const ASIDE_ENTER_END = 0.81;
-/** 留一小段静止区间，等全部字就位后再统一退场，避免末尾抖动 */
+const ASIDE_ENTER_END = 0.801;
+const ASIDE_STAGGER = 0.12;
 const EXIT_START = 0.85;
 const EXIT_END = 0.905;
-/** 气泡比正文晚半步退场，让批注在场时间足够读完 */
-const ASIDE_EXIT_START = 0.868;
-const ASIDE_EXIT_END = 0.918;
-const SETTLE_START = 0.92;
-const SETTLE_END = 0.978;
-const PHOTO_HANDOFF = 0.985;
-const PAPER_START = 0.92;
+const ASIDE_EXIT_START = 0.841;
+const ASIDE_EXIT_END = 0.91;
+const SETTLE_START = 0.91;
+const SETTLE_END = 0.997;
+const PHOTO_HANDOFF = 1;
 /** 图片开始时的水平细条高度（px） */
 const IMAGE_STRIP_HEIGHT = 3;
 /** hero 照片实际约 58vw，图片按这个宽度展开，完整原图不裁切 */
@@ -82,42 +58,20 @@ const HERO_HEIGHT_SHARE = 0.86;
 const ROW_EDGE_GAP = 20;
 /** 技术栈退场时朝图片方向掉落的距离（px） */
 const TEXT_EXIT_DISTANCE = 84;
-/** 左右 AI/绘图弹入 / 收向图片的距离（px） */
-const SIDE_ENTER_DISTANCE = 96;
-const SIDE_EXIT_DISTANCE = 140;
-/** 三颗气泡的起跑间隔（占入场窗口的比例）：错峰才有先后，不是整排一起蹦出来 */
-const ASIDE_STAGGER = 0.09;
+
 /** 技术栈两半被图片推到上下两侧时，与图片边缘保留的呼吸缝（px） */
 const INTRO_PUSH_GAP = 26;
-const SCENES_INTRO_SHARE = 0.18;
-const SCENES_OUTRO_START = 0.82;
-// 给成形和收场留出独立的播放时间，即使一次滚轮事件跨过整段也能按顺序跟上。
-const GALLERY_START = 1;
-const GALLERY_TRAVEL_START = 1.34;
-const GALLERY_OUTRO_START = 1.88;
-const GALLERY_END = 2.22;
-const GALLERY_SIDE_SCALE = 0.8;
-const GALLERY_OUTRO_SCALE = 0.9;
-/** 真实留言达到这个条数才整池替换内置文案，否则混排 */
-const COMMENT_MIN_FOR_PURE = 10;
+// 画卷成形后再水平移动，末尾给最后一句和鸽群留一点停顿。
+const TRAVEL_START = 1.045;
+const TRAVEL_END = 1.96;
+const OUTRO_START = 2;
+const OUTRO_END = 2.4;
+// 每处近景用横向行程的 16% 穿过视口，快速滚动时也能看清轮廓。
+const FOREGROUND_HALF_SPAN = 0.08;
 const WHEEL_AXIS_IDLE = 150;
-const SWAY_MAX_ANGLE = 6;
-const SWAY_SPRING = 125;
-/* 阻尼比 ≈ 0.67（临界值 2√k）：停手后几乎不过冲，摆回一次就稳住；
-   原来是 11（≈0.49），收尾会反向多摆一下，看着像卡片在抖 */
-const SWAY_DAMPING = 15;
-const SWAY_RELEASE_DELAY = 48;
 let activeRoot: HTMLElement | null = null;
 let activeCleanup: (() => void) | null = null;
 let bootGeneration = 0;
-
-/** 一幕之内需要分层显示的所有元素 */
-type SceneRefs = {
-	card: HTMLElement;
-	photo: HTMLElement;
-	swing: HTMLElement;
-	isVisible: boolean;
-};
 
 function clamp(value: number, min: number, max: number) {
 	return Math.min(max, Math.max(min, value));
@@ -128,7 +82,7 @@ function smoothstep(value: number) {
 	return value * value * (3 - 2 * value);
 }
 
-/** 轻微过冲的弹跳曲线，给左右 AI/绘图做丝滑入场 */
+/** 编号弹出时轻微过冲。 */
 function easeOutBack(value: number): number {
 	const c1 = 1.70158;
 	const c3 = c1 + 1;
@@ -170,14 +124,6 @@ function selectRequired<T extends Element>(
 	return element;
 }
 
-function parseRuntimeConfig(root: HTMLElement): HomeBlindsRuntimeConfig {
-	const configNode = selectRequired<HTMLScriptElement>(
-		root,
-		"[data-home-blinds-config]",
-	);
-	return JSON.parse(configNode.textContent ?? "{}") as HomeBlindsRuntimeConfig;
-}
-
 function canInitialize(root: HTMLElement) {
 	return (
 		root.dataset.homeBlindsEnabled === "true" &&
@@ -186,50 +132,93 @@ function canInitialize(root: HTMLElement) {
 	);
 }
 
-function collectScene(card: HTMLElement): SceneRefs {
+/** 画框位置相对轨道测量，滚动时不再读取布局。 */
+function collectScene(scene: HTMLElement) {
+	const print = selectRequired<HTMLElement>(scene, "[data-scene-print]");
+	const frame = selectRequired<HTMLElement>(print, "[data-scene-frame]");
+	const layer = frame.querySelector<HTMLElement>("[data-scene-burn]");
 	return {
-		card,
-		photo: selectRequired<HTMLElement>(card, "[data-scene-frame]"),
-		swing: selectRequired<HTMLElement>(card, "[data-scene-swing]"),
-		isVisible: false,
+		scene,
+		print,
+		frame,
+		image: selectRequired<HTMLImageElement>(frame, "img"),
+		burn: layer && {
+			layer,
+			cover: selectRequired<HTMLImageElement>(layer, "img"),
+		},
+		copy: selectRequired<HTMLElement>(scene, "[data-scene-copy]"),
+		mark: selectRequired<SVGSVGElement>(scene, "[data-scene-mark]"),
+		sticker: scene.querySelector<HTMLElement>("[data-scene-sticker]"),
+		left: 0,
+		width: 0,
+		overscan: 0,
+		textLeft: 0,
+		markLeft: 0,
 	};
 }
 
-/** 字幕沿纸边依次露出，滚回去和退场时都复用同一组裁切。 */
-function createSceneCaption(gsap: Gsap, card: HTMLElement): GsapTimeline {
-	const title = selectRequired<HTMLElement>(card, "[data-scene-title]");
-	const date = card.querySelector<HTMLElement>("[data-scene-date]");
-	const divider = selectRequired<HTMLElement>(
-		card,
-		"[data-scene-band-divider]",
+/** 摄影机向左平移时，鸽群朝反方向俯冲、拉升。每只鸟有不同的起飞时间与振翅相位。 */
+function collectFlock(root: HTMLElement) {
+	const birds = Array.from(
+		root.querySelectorAll<SVGSVGElement>("[data-journey-bird]"),
+		(bird, index) => ({
+			bird,
+			wing: selectRequired<SVGUseElement>(bird, "[data-journey-wing]"),
+			lane: Math.sin(index * 2.4),
+			depth: (1 + Math.cos(index * 3.7)) / 2,
+		}),
 	);
-	const note = selectRequired<HTMLElement>(card, "[data-scene-note]");
-	const hidden = { yPercent: 75, clipPath: "inset(0% 0% 100% 0%)" };
-	const shown = {
-		yPercent: 0,
-		clipPath: "inset(0% 0% 0% 0%)",
-		duration: 0.48,
-		ease: "power2.out",
+	return (
+		progress: number,
+		width: number,
+		height: number,
+		flight = 0,
+	): void => {
+		// 先让后排留在画框右侧，背板翻倒时再按远近拉开离场速度。
+		const glide =
+			progress - 0.055 * smoothstep(progressBetween(progress, 0.76, 1));
+		const gather = smoothstep(progressBetween(glide, 0.75, 1));
+		for (const [index, { bird, wing, lane, depth }] of birds.entries()) {
+			const order = index / birds.length;
+			const delay = 0.59 * order ** 0.72;
+			const t =
+				(glide - delay) / (0.96 - 0.26 * order) + gather * order * 0.235;
+			const advance = flight * (0.8 + depth * 0.35);
+			const x =
+				-0.045 +
+				1.11 * t +
+				(depth - 0.5) * 0.095 * t +
+				advance * (0.26 + order * 0.19);
+			const isVisible = t > 0 && x < 1.08;
+			bird.style.visibility = isVisible ? "visible" : "hidden";
+			if (!isVisible) continue;
+
+			const arc = Math.PI * t;
+			const spread = lane * (Math.sin(arc) * 0.084 + t * 0.05);
+			const y =
+				0.5 +
+				0.57 * Math.sin(arc) -
+				0.48 * t +
+				spread -
+				gather * 0.11 -
+				advance * (0.13 + depth * 0.14);
+			const slope = ((0.57 * Math.PI * Math.cos(arc) - 0.48) * height) / width;
+			const angle = Math.atan(slope) * 44 + lane * 8 + flight * 12;
+			const scale =
+				(0.28 + 0.93 * t) * (0.48 + depth * 0.64) * (1 + advance * 0.36);
+			const beat = Math.sin(arc * 17 + index * 3.1 + advance * 14);
+			bird.style.transform = `translate3d(${x * width}px, ${y * height}px, 0) translate(-50%, -50%) rotate(${angle}deg) scale(${scale})`;
+			wing.style.transform = `scaleY(${0.5 + beat * 0.56}) skewX(${beat * 13}deg)`;
+		}
 	};
-	const caption = gsap.timeline({ paused: true });
-	caption.fromTo(title, hidden, shown, 0);
-	if (date) caption.fromTo(date, hidden, shown, 0.1);
-	return caption
-		.fromTo(
-			divider,
-			{ scaleY: 0 },
-			{ scaleY: 1, duration: 0.34, ease: "power2.out" },
-			0.16,
-		)
-		.fromTo(note, hidden, shown, 0.23);
 }
 
-/** 第一幕、明信片墙和页脚共用同一段滚动，场地由 sticky 固定在原来的文档流中。 */
+/** 第一幕与横向画卷共用滚动区间，页脚随 sticky 舞台自然离场。 */
 function setupScenes(
 	context: SetupContext,
 	intro: IntroController,
 ): () => void {
-	const { root, gsap, ScrollTrigger, config, signal } = context;
+	const { root, gsap, ScrollTrigger, signal } = context;
 	const section = selectRequired<HTMLElement>(
 		root,
 		"[data-home-blinds-scenes]",
@@ -250,116 +239,54 @@ function setupScenes(
 	);
 	const glass = selectRequired<HTMLElement>(stage, "[data-reveal-glass]");
 	const backdrop = selectRequired<HTMLElement>(stage, "[data-blinds-backdrop]");
+	const paper = selectRequired<HTMLElement>(viewport, "[data-scenes-window]");
+	const track = selectRequired<HTMLElement>(paper, "[data-scenes-track]");
+	const draft = selectRequired<SVGSVGElement>(paper, "[data-scenes-draft]");
+	const foreground = selectRequired<SVGSVGElement>(
+		paper,
+		"[data-scenes-foreground]",
+	);
+	const passes = Array.from(
+		foreground.querySelectorAll<SVGGElement>("[data-foreground-pass]"),
+		(element) => ({ element, center: Number(element.dataset.foregroundPass) }),
+	);
+	const board = selectRequired<HTMLElement>(paper, "[data-scenes-board]");
+	const postcard = selectRequired<HTMLElement>(
+		paper,
+		"[data-journey-postcard]",
+	);
+	const author = selectRequired<HTMLElement>(postcard, "cite");
+	const flock = selectRequired<HTMLElement>(track, "[data-scenes-flock]");
+	const renderFlock = collectFlock(flock);
 	const scenes = Array.from(
-		section.querySelectorAll<HTMLElement>("[data-home-blinds-scene]"),
+		track.querySelectorAll<HTMLElement>("[data-home-blinds-scene]"),
 		collectScene,
-	).slice(0, config.scenes.sceneCount);
+	);
 	const first = scenes[0];
-	const lastIndex = scenes.length - 1;
-	const captions = scenes.map(({ card }) => createSceneCaption(gsap, card));
-	// 字幕只入场一次：播完就停在终态，往回滚或横向滑走都不再重播 / 消失
-	const captionPlayed = scenes.map(() => false);
-	const stands = selectRequired<HTMLElement>(section, "[data-scenes-stands]");
-	const standsTrack = selectRequired<HTMLElement>(
-		stands,
-		"[data-scenes-stands-track]",
-	);
-	const standImages = Array.from(
-		stands.querySelectorAll<HTMLElement>("[data-scenes-stand-image]"),
-	);
-	const marqueeLayer = selectRequired<HTMLElement>(
-		section,
-		"[data-scenes-marquee]",
-	);
-	const bubbleLayer = selectRequired<HTMLElement>(
-		section,
-		"[data-scenes-bubbles]",
-	);
-	const bubbleSlots = Array.from(
-		bubbleLayer.querySelectorAll<HTMLElement>("[data-scene-bubble]"),
-		(root) => ({
-			root,
-			body: selectRequired<HTMLElement>(root, "[data-scene-bubble-body]"),
-			text: selectRequired<HTMLElement>(root, "[data-scene-bubble-text]"),
-		}),
-	);
-	const marquee = startBlindsMarquee({ layer: marqueeLayer, gsap, signal });
-	const setImageRailPaused = startBlindsImageRail(stands, standsTrack, signal);
-	const bubbleWall = startBubbleWall({
-		container: bubbleLayer,
-		bubbles: bubbleSlots,
-		messages: config.scenes.bubbleMessages,
-		signal,
-	});
+	const last = scenes[scenes.length - 1];
+	const handwriting = gsap.timeline({ paused: true });
+	signal.addEventListener("abort", () => handwriting.revert(), { once: true });
+	// pathLength 为 1，GSAP 默认对 px 取整会把整笔描线压成 1、0 两帧。
+	for (const stroke of postcard.querySelectorAll<SVGPathElement>("path")) {
+		const length = stroke.getTotalLength();
+		handwriting.set(stroke, { opacity: 1 }).to(stroke, {
+			strokeDashoffset: 0,
+			autoRound: false,
+			duration: Math.max(0.07, length / 540),
+			ease: "sine.inOut",
+		});
+	}
+	handwriting.to(author, { opacity: 1, duration: 0.28 }, "+=0.1");
+	let isWriting = false;
 	const stageMotion = { progress: 0 };
 	let stageTarget = 0;
 	let isInView = false;
 	let renderedProgress = Number.NaN;
 	let wasInView = false;
-	let lastGalleryPosition = 0;
-	let marqueeProgress = 0;
-	let foregroundProgress = Number.NaN;
-	let requestedComment = false;
 	let galleryStart = 0;
 	let galleryEnd = 0;
 	let viewportTop = 0;
 	let renderedViewportTop = Number.NaN;
-	let swayAngle = 0;
-	let swayVelocity = 0;
-	let swayTarget = 0;
-	let swayStrength = 0;
-	let lastSwayInput = 0;
-	let isSwaying = false;
-
-	function renderSway(scene: SceneRefs): void {
-		scene.swing.style.transform = `rotate(${swayAngle * swayStrength}deg)`;
-	}
-
-	function stopSway(): void {
-		if (!isSwaying) return;
-		gsap.ticker.remove(tickSway);
-		isSwaying = false;
-		swayAngle = 0;
-		swayVelocity = 0;
-		swayTarget = 0;
-		lastSwayInput = 0;
-	}
-
-	function tickSway(_time: number, deltaMs: number): void {
-		const target =
-			performance.now() - lastSwayInput < SWAY_RELEASE_DELAY ? swayTarget : 0;
-		const step = Math.min(deltaMs / 1000, 1 / 30);
-		// 欠阻尼弹簧让卡片在停手后越过中线一次，再摆回静止。
-		swayVelocity +=
-			((target - swayAngle) * SWAY_SPRING - swayVelocity * SWAY_DAMPING) * step;
-		swayAngle += swayVelocity * step;
-		if (
-			target === 0 &&
-			Math.abs(swayAngle) < 0.02 &&
-			Math.abs(swayVelocity) < 0.1
-		)
-			stopSway();
-		for (const scene of scenes) {
-			if (scene.isVisible) renderSway(scene);
-		}
-	}
-
-	const driveSway = (distance: number): void => {
-		if (Math.abs(distance) < 0.1 || swayStrength === 0 || document.hidden)
-			return;
-		const now = performance.now();
-		const elapsed = clamp(now - lastSwayInput, 8, 34);
-		swayTarget = clamp(
-			(-distance / elapsed) * 4,
-			-SWAY_MAX_ANGLE,
-			SWAY_MAX_ANGLE,
-		);
-		lastSwayInput = now;
-		if (!isSwaying) {
-			isSwaying = true;
-			gsap.ticker.add(tickSway);
-		}
-	};
 
 	// 量布局盒而非动画后的矩形，之后每一帧只写样式。
 	const sizes = {
@@ -375,10 +302,27 @@ function setupScenes(
 		bandWidth: 0,
 		heroWidth: 0,
 		heroHeight: 0,
-		outroOffsetY: 0,
-		step: 0,
+		windowWidth: 0,
+		windowHeight: 0,
+		travel: 0,
+		outroDistance: 0,
+	};
+	// 每次从未倾斜的排版盒量取末幅位置，刷新后在同一帧重绘当前进度。
+	const restorePrint = (): void => {
+		if (last.print.parentElement === postcard) {
+			last.scene.prepend(last.print);
+			last.scene.append(last.mark);
+			track.append(flock);
+			last.mark.style.removeProperty("--flight");
+			last.mark.style.removeProperty("transform");
+		}
+		board.style.removeProperty("transform");
+		board.style.removeProperty("opacity");
+		postcard.style.removeProperty("visibility");
+		paper.style.removeProperty("--gather");
 	};
 	const measure = (): void => {
+		restorePrint();
 		const stageBounds = stage.getBoundingClientRect();
 		const viewportBounds = viewport.getBoundingClientRect();
 		sizes.stageWidth = stageBounds.width;
@@ -399,7 +343,7 @@ function setupScenes(
 			`${sizes.heroHeight / 2}px`,
 		);
 
-		const gapY = intro.measure();
+		const gapY = intro.measure(sizes.heroWidth, sizes.heroHeight);
 		sizes.gapY = gapY;
 		// 横向一次展开到位：之后只做垂直扩张，不再改变宽度
 		sizes.bandWidth = sizes.heroWidth;
@@ -408,35 +352,54 @@ function setupScenes(
 			`${sizes.bandWidth / 2}px`,
 		);
 		stage.style.setProperty("--home-blinds-gap-y", `${sizes.gapY}px`);
-		// 卡的局部定位不随挂卡摆动变化。保留分数像素，切换两张图时边缘才能重合。
-		const frame = getComputedStyle(first.photo);
-		const card = getComputedStyle(first.card);
-		const cardHeight = Number.parseFloat(card.height);
-		// 按原先上收结束时的间距折半，页脚提前接近卡片底边。
-		const previousOutroOffsetY = -sizes.stageHeight * 0.12;
-		const centeredGap =
-			(sizes.viewportHeight - cardHeight * GALLERY_OUTRO_SCALE) / 2;
-		sizes.outroOffsetY = (previousOutroOffsetY + centeredGap) / 2;
-		const paperFrame = getComputedStyle(
-			first.photo.parentElement ?? first.card,
+		const bounds = paper.getBoundingClientRect();
+		const origin = track.getBoundingClientRect();
+		sizes.windowWidth = bounds.width;
+		sizes.windowHeight = bounds.height;
+		for (const scene of scenes) {
+			const frame = scene.print.getBoundingClientRect();
+			scene.left = frame.left - origin.left;
+			scene.width = frame.width;
+			scene.overscan =
+				Number.parseFloat(getComputedStyle(scene.image).width) - frame.width;
+			scene.textLeft = scene.copy.getBoundingClientRect().left - origin.left;
+			scene.markLeft = scene.mark.getBoundingClientRect().left - origin.left;
+		}
+		const end = last.scene.getBoundingClientRect();
+		sizes.travel = Math.max(0, end.right - origin.left - bounds.width);
+		sizes.outroDistance =
+			sizes.viewportHeight *
+			Number(
+				getComputedStyle(section).getPropertyValue(
+					"--home-blinds-outro-screens",
+				),
+			);
+		const launchY = last.mark.getBoundingClientRect().top - origin.top;
+		flock.style.setProperty(
+			"--mark",
+			`${launchY}px auto auto ${last.markLeft - sizes.travel}px`,
 		);
-		const frameTop =
-			Number.parseFloat(paperFrame.paddingTop) +
-			Number.parseFloat(paperFrame.borderTopWidth);
-		sizes.photoWidth = Number.parseFloat(frame.width);
-		sizes.photoHeight = Number.parseFloat(frame.height);
+		const card = postcard.getBoundingClientRect();
+		const print = last.print.getBoundingClientRect();
+		const fromX = bounds.left + last.left - sizes.travel - card.left;
+		const fromY = bounds.top + print.top - origin.top - card.top;
+		postcard.style.setProperty("--from-x", `${fromX}px`);
+		postcard.style.setProperty("--from-y", `${fromY}px`);
+		postcard.style.setProperty("--from-width", `${print.width}px`);
+		postcard.style.setProperty("--from-height", `${print.height}px`);
+
+		// 用轨道内的相对位置消除当前横移，刷新和回滚时仍落在同一取景点。
+		const photo = first.frame.getBoundingClientRect();
+		sizes.photoWidth = photo.width;
+		sizes.photoHeight = photo.height;
 		sizes.photoX =
-			viewportBounds.left +
-			viewportBounds.width / 2 -
-			(stageBounds.left + stageBounds.width / 2);
+			bounds.left - stageBounds.left + first.left + photo.width / 2;
 		sizes.photoY =
-			frameTop +
-			sizes.photoHeight / 2 -
-			cardHeight / 2 +
-			(sizes.viewportHeight - sizes.stageHeight) / 2;
-		// 卡与卡之间留呼吸缝，但缝不能比卡宽太多：卡片放大后原来的 24vw 会把
-		// 左右两张邻卡整张推出视口，「一排挂在绳上」的观感就没了
-		sizes.step = sizes.photoWidth + Math.max(160, viewportBounds.width * 0.16);
+			bounds.top -
+			viewportBounds.top +
+			photo.top -
+			origin.top +
+			photo.height / 2;
 
 		const { naturalWidth, naturalHeight } = portalImage;
 		if (!naturalWidth || !naturalHeight) return;
@@ -448,55 +411,10 @@ function setupScenes(
 		portalImage.style.height = `${naturalHeight * sizes.viewportScale}px`;
 	};
 
-	const images = [portalImage, first.photo.querySelector("img")].filter(
-		(image): image is HTMLImageElement => image !== null,
-	);
+	const images = [portalImage, first.image];
 	const pendingImages = new Set(
 		images.filter((image) => !image.hasAttribute("src") || !image.complete),
 	);
-
-	/**
-	 * 真实留言与内置文案的取舍：
-	 * - 没加载完 / 加载失败：一直用内置的（气泡墙启动时就是内置池，什么都不做即可）；
-	 * - 加载到足够多（≥ COMMENT_MIN_FOR_PURE 条）：整池换成真实留言；
-	 * - 只捞到几条：与内置文案混排，避免屏幕只剩三两句话来回飘。
-	 */
-	const requestCommentBubble = (): void => {
-		if (requestedComment) return;
-		requestedComment = true;
-		const source = config.scenes.commentBubble;
-		if (!source.enabled) return;
-		void loadCommentBubbles({
-			serverURL: source.serverURL,
-			lang: source.lang,
-			weight: source.weight,
-			signal,
-		})
-			.then((messages) => {
-				if (signal.aborted || messages.length === 0) return;
-				if (messages.length >= COMMENT_MIN_FOR_PURE) {
-					bubbleWall.replaceMessages(messages);
-					return;
-				}
-				bubbleWall.addMessages(messages);
-			})
-			.catch(() => {
-				// 评论服务失败时继续使用本地留言。
-			});
-	};
-
-	const syncPlayback = (): void => {
-		const running = isInView && document.visibilityState === "visible";
-		marquee.setPaused(!running || marqueeProgress === 0);
-		bubbleWall.setPaused(!running || foregroundProgress === 0);
-		setImageRailPaused(!running || foregroundProgress === 0);
-		if (!running && isSwaying) {
-			stopSway();
-			for (const scene of scenes) {
-				if (scene.isVisible) renderSway(scene);
-			}
-		}
-	};
 
 	/** 把过渡图片裁到指定矩形；图片本身始终按「覆盖该矩形」重新缩放 */
 	const renderPortal = (
@@ -504,6 +422,7 @@ function setupScenes(
 		height: number,
 		centerX: number,
 		centerY: number,
+		overscan: number,
 	): void => {
 		const visible = width > 1 && height > 0.5;
 		portal.style.visibility = visible ? "visible" : "hidden";
@@ -519,7 +438,7 @@ function setupScenes(
 			return;
 		}
 		const scale = Math.max(
-			width / (naturalWidth * sizes.viewportScale),
+			(width + overscan) / (naturalWidth * sizes.viewportScale),
 			height / (naturalHeight * sizes.viewportScale),
 		);
 		portalImage.style.transform = `translate(-50%, -50%) translate(${centerX - sizes.stageWidth / 2}px, ${centerY - sizes.stageHeight / 2}px) scale(${scale})`;
@@ -528,7 +447,7 @@ function setupScenes(
 	/**
 	 * 第一幕：图片先从两半列表的缝隙里一次性横向展开到最终宽度，
 	 * 之后只做垂直扩张，长到完整 hero 图片时左右「以 / 及」退场；
-	 * 技术栈随后缩成图片上下的两行，最后所有字朝图片掉落，图片再收进明信片。
+	 * 技术栈随后缩成图片上下的两行，最后所有字朝图片掉落，图片收进画卷首幅。
 	 */
 	const renderBackdrop = (progress: number): void => {
 		const entry = progressBetween(progress, 0, ENTRY_END);
@@ -536,9 +455,8 @@ function setupScenes(
 		renderShutter(entryShutter, entry);
 		renderShutter(glass, opening);
 
-		// 纸面出现前把纯色底让开，下方 sticky 的首张明信片才能接上
 		const backdropOpacity =
-			1 - smoothstep(progressBetween(progress, EXIT_START, PAPER_START + 0.01));
+			1 - smoothstep(progressBetween(progress, EXIT_START, SETTLE_END));
 		backdrop.style.opacity = String(backdropOpacity);
 		backdrop.style.visibility = backdropOpacity > 0 ? "visible" : "hidden";
 
@@ -561,119 +479,171 @@ function setupScenes(
 			centerY += (sizes.stageHeight / 2 - centerY) * open;
 		}
 		if (settle > 0) {
-			// photoY 是相对舞台中线的偏移，转成舞台内的绝对纵坐标再插值
-			const handoffY = sizes.stageHeight / 2 + sizes.photoY + viewportTop;
 			width += (sizes.photoWidth - width) * settle;
 			height += (sizes.photoHeight - height) * settle;
-			centerX += (sizes.stageWidth / 2 + sizes.photoX - centerX) * settle;
-			centerY += (handoffY - centerY) * settle;
+			centerX += (sizes.photoX - centerX) * settle;
+			centerY += (sizes.photoY + viewportTop - centerY) * settle;
 		}
 
-		renderPortal(width, height, centerX, centerY);
-		// 左右「以 / 及」「AI / 绘图」始终贴着当前图片边缘，收进明信片时也一起跟过去
+		// 取景框内的图比框宽，交接前同步预留这段横向视差。
+		renderPortal(width, height, centerX, centerY, first.overscan * settle);
 		stage.style.setProperty("--home-blinds-image-half", `${width / 2}px`);
 		stage.style.setProperty("--home-blinds-image-height", `${height}px`);
 		stage.style.setProperty("--home-blinds-image-center", `${centerY}px`);
 		intro.render(progress, centerY, height);
 	};
 
-	const renderDecoration = (position: number, outro: number): void => {
-		marqueeProgress =
-			progressBetween(position, 0.91, GALLERY_TRAVEL_START) *
-			(1 - progressBetween(outro, 0.26, 0.94));
-		marquee.render(marqueeProgress);
-
-		const foreground =
-			progressBetween(position, 1.15, GALLERY_TRAVEL_START + 0.11) *
-			(1 - progressBetween(outro, 0.04, 0.67));
-		if (foreground === foregroundProgress) return;
-		foregroundProgress = foreground;
-		bubbleLayer.style.visibility = foreground > 0 ? "visible" : "hidden";
-		stands.style.visibility = foreground > 0 ? "visible" : "hidden";
-		if (foreground > 0) requestCommentBubble();
-		for (const [index, slot] of bubbleSlots.entries()) {
-			const delay = (index % 6) * 0.045;
-			const reveal = smoothstep(
-				progressBetween(foreground, delay, delay + 0.65),
-			);
-			slot.body.style.setProperty("--bubble-reveal", String(reveal));
-		}
-		for (const [index, image] of standImages.entries()) {
-			const delay = (index % 3) * 0.08;
-			const remaining =
-				1 - smoothstep(progressBetween(foreground, delay, delay + 0.76));
-			image.style.transform = `translateY(${remaining * 105}%) rotateX(${remaining * 55}deg)`;
+	// 近景只看实际滚动位置，没有定时补间，反向滚动时沿原路退回。
+	const renderForeground = (progress: number): void => {
+		for (const { element, center } of passes) {
+			const distance = (center - progress) / FOREGROUND_HALF_SPAN;
+			const visible = Math.abs(distance) < 1;
+			element.style.visibility = visible ? "visible" : "hidden";
+			if (visible) {
+				const x = distance * sizes.windowWidth * 0.63;
+				foreground.style.transform = `translate3d(${x}px, 0, 0)`;
+			}
 		}
 	};
 
-	const renderCards = (
-		position: number,
-		galleryPosition: number,
-		outro: number,
-	): void => {
-		const scrollOffset = galleryPosition * sizes.step;
-		const pull = smoothstep(progressBetween(outro, 0.23, 1));
-		const outroScale = 1 + (GALLERY_OUTRO_SCALE - 1) * pull;
-		const y = sizes.outroOffsetY * pull;
-		for (const [index, scene] of scenes.entries()) {
-			const distance = Math.abs(index - galleryPosition);
-			const entryDelay = Math.min(index, 4) * 0.035;
-			const assembly =
-				index === 0
-					? progressBetween(position, PAPER_START, 1.18)
-					: progressBetween(position, 0.98 + entryDelay, 1.29 + entryDelay);
-			const assembled = smoothstep(assembly);
-			const sideExit =
-				index === lastIndex ? 0 : smoothstep(progressBetween(outro, 0, 0.72));
-			const x =
-				index * sizes.step -
-				scrollOffset +
-				(index === 0 ? 0 : 42 * (1 - assembled)) -
-				64 * sideExit;
-			if (
-				assembly === 0 ||
-				sideExit === 1 ||
-				Math.abs(x) > sizes.stageWidth / 2 + sizes.step
+	const renderPostcard = (outro: number): void => {
+		if (outro === 0) {
+			if (last.print.parentElement === postcard) restorePrint();
+			if (isWriting) {
+				handwriting.pause(0);
+				isWriting = false;
+			}
+			return;
+		}
+		// 末幅脱离背板，仍使用同一张图。回滚时先撑开取景角，再立起背板。
+		if (last.print.parentElement !== postcard) {
+			postcard.append(last.print);
+			flock.style.removeProperty("transform");
+			flock.append(last.mark);
+			paper.append(flock);
+		}
+		const tilt = smoothstep(progressBetween(outro, 0, 0.34));
+		const gather = smoothstep(progressBetween(outro, 0.34, 0.62));
+		const center = smoothstep(progressBetween(outro, 0.04, 0.58));
+		board.style.transform = `perspective(${sizes.windowHeight * 1.6}px) rotateX(${90 * tilt}deg)`;
+		board.style.opacity = String(
+			1 - smoothstep(progressBetween(tilt, 0.68, 1)),
+		);
+		postcard.style.visibility = "visible";
+		postcard.style.setProperty("--center", String(center));
+		postcard.style.setProperty("--rest", String(1 - center));
+		paper.style.setProperty("--gather", String(gather));
+		if (gather === 1 && !isWriting) {
+			handwriting.play(0);
+			isWriting = true;
+		} else if (gather === 0 && isWriting) {
+			handwriting.pause(0);
+			isWriting = false;
+		}
+	};
+
+	const renderJourney = (position: number): void => {
+		const outro = progressBetween(position, OUTRO_START, OUTRO_END);
+		renderPostcard(outro);
+		const appear = smoothstep(
+			progressBetween(position, SETTLE_START, PHOTO_HANDOFF),
+		);
+		paper.style.opacity = String(appear);
+		if (!appear) {
+			if (first.scene.classList.contains("is-reading")) {
+				for (const { scene } of scenes) scene.classList.remove("is-reading");
+			}
+			return;
+		}
+
+		const progress = progressBetween(position, TRAVEL_START, TRAVEL_END);
+		const offset = progress * sizes.travel;
+		const width = sizes.windowWidth;
+		track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+		draft.style.transform = `translate3d(${-progress * width}px, 0, 0)`;
+		// 飞行层沿用轨道中的原节点，只有背板倒下时才切换到取景窗坐标。
+		const flight = progressBetween(outro, 0, 0.36);
+		if (outro > 0) {
+			const lift = Math.sin(flight * Math.PI);
+			const x = width * 0.68 * flight;
+			const y = -sizes.windowHeight * (0.54 * flight + 0.04 * lift);
+			last.mark.style.setProperty("--flight", String(flight));
+			last.mark.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${lift * 12}deg) scale(${1 + 2.5 * smoothstep(flight)})`;
+		} else {
+			flock.style.transform = `translate3d(${offset}px, 0, 0)`;
+		}
+		renderFlock(
+			Math.min(position, OUTRO_START) - PHOTO_HANDOFF,
+			width,
+			sizes.windowHeight,
+			flight,
+		);
+		first.image.style.visibility =
+			position < PHOTO_HANDOFF ? "hidden" : "visible";
+		// 首屏的两枚图标错开入场，后面按图标自身的位置框选，避免跟着远处的标题提前显现。
+		const secondEntry = progressBetween(
+			position,
+			PHOTO_HANDOFF,
+			TRAVEL_START + 0.07,
+		);
+		for (const shot of scenes) {
+			const left = shot.left - offset;
+			const right = left + shot.width;
+			const textX = shot.textLeft - offset;
+			if (textX > width) {
+				shot.scene.classList.remove("is-reading");
+			} else if (
+				textX < width * 0.86 &&
+				position >= (shot === first ? 0.965 : PHOTO_HANDOFF)
 			) {
-				scene.isVisible = false;
-				scene.card.style.visibility = "hidden";
-				continue;
+				shot.scene.classList.add("is-reading");
 			}
+			if (right < -width * 0.4 || left > width * 1.28) continue;
 
-			scene.isVisible = true;
-			scene.card.style.visibility = "visible";
-			scene.card.style.opacity = String(
-				(index === 0 ? 1 : assembled) * (1 - sideExit),
-			);
-			const side = smoothstep(progressBetween(distance, 0, 1));
-			const scale = outroScale * (1 - (1 - GALLERY_SIDE_SCALE) * side);
-			scene.card.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-			scene.card.style.zIndex = String(Math.round(20 - distance * 3));
-			renderSway(scene);
+			const markEntry =
+				shot === first
+					? appear
+					: Math.min(
+							secondEntry,
+							progressBetween(
+								width - shot.markLeft + offset,
+								width * 0.08,
+								width * 0.43,
+							),
+						);
+			shot.mark.style.setProperty("--mark-entry", String(markEntry));
 
-			scene.swing.style.setProperty(
-				"--scene-hanger-reveal",
-				String(smoothstep(progressBetween(assembly, 0.4, 0.72))),
-			);
-			if (index === 0) {
-				// 纸面在图片收进图框时同步铺开，交接前完整露出
-				const paper = smoothstep(
-					progressBetween(position, PAPER_START, PHOTO_HANDOFF - 0.01),
+			// 首图以居中裁切接住上一幕。其余图片从最右端开始，随框左移向右滑足余量。
+			const scan =
+				shot === first
+					? 0.5 * clamp(right / (shot.left + shot.width), 0, 1)
+					: clamp(right / (width + shot.width), 0, 1);
+			const pan =
+				shot === last && outro > 0
+					? `calc(${-shot.overscan * scan}px * var(--rest))`
+					: `${-shot.overscan * scan}px`;
+			shot.image.style.transform = `translate3d(${pan}, 0, 0)`;
+			if (shot.burn) {
+				// 画框中心从视口 66% 走到 39% 时完成换图，给两张照片都留出停留区间。
+				const { layer, cover } = shot.burn;
+				const center = (left + shot.width / 2) / width;
+				const burn = shot.image.naturalWidth
+					? progressBetween(0.66 - center, 0, 0.27)
+					: 0;
+				layer.hidden = burn === 1;
+				layer.classList.toggle("is-burning", burn > 0 && burn < 1);
+				layer.style.setProperty("--burn", String(burn));
+				cover.style.transform = shot.image.style.transform;
+			}
+			if (shot !== first) {
+				const entry = smoothstep(
+					progressBetween(width - left, 0, width * 0.29),
 				);
-				scene.swing.style.setProperty("--scene-paper-reveal", String(paper));
-				scene.photo.style.visibility =
-					position >= PHOTO_HANDOFF ? "" : "hidden";
+				shot.print.style.setProperty("--reveal", String(entry * appear));
 			}
-
-			// 卡片靠近中线且整排已就位时，字幕播一次就定格；
-			// 之后不再随滚动 scrub，省掉反复重排，也不会滑到左侧时被“删掉”
-			if (!captionPlayed[index]) {
-				const focus = 1 - smoothstep(progressBetween(distance, 0.23, 0.94));
-				const ready = smoothstep(progressBetween(position, 1.02, 1.3));
-				if (focus * ready > 0.02) {
-					captionPlayed[index] = true;
-					captions[index].play();
-				}
+			if (shot.sticker) {
+				const drift = (0.5 - scan) * width * 0.072;
+				shot.sticker.style.translate = `${drift}px 0`;
 			}
 		}
 	};
@@ -697,39 +667,9 @@ function setupScenes(
 		if (!isInView && !wasInView && !force) return;
 		wasInView = isInView;
 
-		const galleryPosition =
-			lastIndex *
-			smoothstep(
-				progressBetween(position, GALLERY_TRAVEL_START, GALLERY_OUTRO_START),
-			);
-		const outro = progressBetween(position, GALLERY_OUTRO_START, GALLERY_END);
-		swayStrength =
-			smoothstep(
-				progressBetween(position, PHOTO_HANDOFF, GALLERY_TRAVEL_START),
-			) *
-			(1 - smoothstep(progressBetween(outro, 0, 0.46)));
-		renderDecoration(isInView ? position : 0, outro);
-		syncPlayback();
-		if (isInView) {
-			renderCards(position, galleryPosition, outro);
-			if (!force) {
-				const distance = (galleryPosition - lastGalleryPosition) * sizes.step;
-				marquee.nudge(distance);
-				driveSway(distance);
-			}
-		} else {
-			for (const scene of scenes) {
-				scene.isVisible = false;
-				scene.card.style.visibility = "hidden";
-			}
-		}
-		lastGalleryPosition = galleryPosition;
+		if (isInView) renderJourney(position);
 	}
 
-	/* 滚动与动画进度之间是一段「追赶」：ease 不能是 none。
-	   none 是匀速逼近，手指一停就原地急刹，明信片墙看着像被卡住；
-	   换成减速曲线后末段自动收力，停下时是滑进去而不是撞停。
-	   时长也压短并封顶，滚动过程中跟手不会因为缓动而拖影 */
 	const advanceStage = gsap.quickTo(stageMotion, "progress", {
 		duration: REVEAL_CATCH_UP_DURATION,
 		ease: "power3.out",
@@ -738,29 +678,24 @@ function setupScenes(
 	const syncScroll = (trigger: ScrollTriggerInstance, settle = false): void => {
 		if (signal.aborted) return;
 		const scroll = window.scrollY;
-		// 第一幕占四屏：进入时一屏 + 粘滞后三屏，之后才是横向明信片墙
+		// 第一幕占四屏，进入时一屏，粘滞后三屏。
 		galleryStart = trigger.start + 3 * sizes.stageHeight + sizes.viewportHeight;
 		galleryEnd = trigger.end - sizes.viewportHeight;
-		// 一次跳过粘滞边界时，过渡图片也要跟上正在离场的首张明信片。
+		// 快速跨过粘滞边界时，首幅取景框会随页面离场。
 		viewportTop =
 			Math.max(0, galleryStart - sizes.viewportHeight - scroll) +
 			Math.min(0, galleryEnd - scroll);
 		stage.style.clipPath =
 			viewportTop < 0 ? `inset(0 0 ${-viewportTop}px 0)` : "";
 		isInView = scroll > trigger.start && scroll < trigger.end;
-		const gallery = progressBetween(scroll, galleryStart, galleryEnd);
+		const outroStart = galleryEnd - sizes.outroDistance;
+		const gallery = progressBetween(scroll, galleryStart, outroStart);
 		const reveal = progressBetween(scroll, trigger.start, galleryStart);
-		let target = reveal;
-		if (gallery > 0) {
-			target =
-				reveal +
-				(GALLERY_TRAVEL_START - GALLERY_START) *
-					progressBetween(gallery, 0, SCENES_INTRO_SHARE) +
-				(GALLERY_OUTRO_START - GALLERY_TRAVEL_START) *
-					progressBetween(gallery, SCENES_INTRO_SHARE, SCENES_OUTRO_START) +
-				(GALLERY_END - GALLERY_OUTRO_START) *
-					progressBetween(gallery, SCENES_OUTRO_START, 1);
-		}
+		const outro = progressBetween(scroll, outroStart, galleryEnd);
+		renderForeground(
+			progressBetween(PHOTO_HANDOFF + gallery, TRAVEL_START, TRAVEL_END),
+		);
+		let target = reveal + gallery + (OUTRO_END - OUTRO_START) * outro;
 		// 图片没就位时先停在展开之前：正文和列表可以照常滚动，别让图片带着空底张开
 		if (isInView && pendingImages.size > 0)
 			target = Math.min(target, LINE_START);
@@ -803,26 +738,27 @@ function setupScenes(
 		image.addEventListener("error", finish, { once: true, signal });
 	}
 
+	for (const { burn, image } of scenes) {
+		if (burn && !image.naturalWidth)
+			image.addEventListener("load", () => renderStage(true), {
+				once: true,
+				signal,
+			});
+	}
+
 	const handleRefresh = (): void => {
 		measure();
-		marquee.refresh();
 		syncScroll(rootTrigger);
 		renderStage(true);
 	};
 	ScrollTrigger.addEventListener("refresh", handleRefresh);
-	document.addEventListener("visibilitychange", syncPlayback, { signal });
 
 	let lastWheelTime = Number.NEGATIVE_INFINITY;
 	let horizontalGesture = false;
 	viewport.addEventListener(
 		"wheel",
 		(event) => {
-			if (
-				event.ctrlKey ||
-				!event.cancelable ||
-				scrollConsumedBy(event.target) ||
-				(event.target instanceof Node && stands.contains(event.target))
-			)
+			if (event.ctrlKey || !event.cancelable || scrollConsumedBy(event.target))
 				return;
 			const scroll = window.scrollY;
 			if (event.timeStamp - lastWheelTime > WHEEL_AXIS_IDLE) {
@@ -855,30 +791,54 @@ function setupScenes(
 	);
 
 	return () => {
+		restorePrint();
+		for (const { element } of passes)
+			element.style.removeProperty("visibility");
+		foreground.style.removeProperty("transform");
+		for (const name of [
+			"--from-x",
+			"--from-y",
+			"--from-width",
+			"--from-height",
+			"--rest",
+			"--center",
+		]) {
+			postcard.style.removeProperty(name);
+		}
 		advanceStage.tween.kill();
-		stopSway();
 		rootTrigger.kill();
 		ScrollTrigger.removeEventListener("refresh", handleRefresh);
-		setImageRailPaused(true);
-		marquee.destroy();
-		for (const caption of captions) caption.revert();
 		stage.style.opacity = "0";
 		stage.style.visibility = "hidden";
 		stage.style.removeProperty("clip-path");
 		backdrop.style.opacity = "1";
 		backdrop.style.visibility = "visible";
-		for (const { card, swing } of scenes) {
-			card.style.visibility = "hidden";
-			swing.style.removeProperty("transform");
+		paper.style.removeProperty("opacity");
+		track.style.removeProperty("transform");
+		draft.style.removeProperty("transform");
+		first.image.style.removeProperty("visibility");
+		for (const { scene, print, image, sticker, mark, burn } of scenes) {
+			scene.classList.remove("is-reading");
+			print.style.removeProperty("--reveal");
+			mark.style.removeProperty("--mark-entry");
+			image.style.removeProperty("transform");
+			if (burn) {
+				burn.layer.hidden = false;
+				burn.layer.classList.remove("is-burning");
+				burn.layer.style.removeProperty("--burn");
+				burn.cover.style.removeProperty("transform");
+			}
+			sticker?.style.removeProperty("translate");
 		}
-		bubbleLayer.style.visibility = "hidden";
-		stands.style.visibility = "hidden";
+		flock.style.removeProperty("transform");
+		flock.style.removeProperty("--mark");
+		renderFlock(0, 0, 0);
 	};
 }
 
 type IntroController = {
 	/** 量一次技术栈 FLIP 终点、横排终点与两侧时间轴行距，返回列表空隙中线 y */
-	measure: () => number;
+	measure: (imageWidth: number, imageHeight: number) => number;
 	render: (progress: number, imageCenter: number, imageHeight: number) => void;
 	destroy: () => void;
 };
@@ -920,8 +880,9 @@ function setupIntro(context: SetupContext): IntroController {
 	const alsoLabels = Array.from(
 		root.querySelectorAll<HTMLElement>("[data-intro-also]"),
 	);
-	const asideLabels = Array.from(
+	const asides = Array.from(
 		intro.querySelectorAll<HTMLElement>("[data-intro-aside]"),
+		(label) => ({ label, line: selectRequired<SVGPathElement>(label, "path") }),
 	);
 
 	// 每个技术栈从正文原位飞向列表终点的 FLIP 参数，量尺寸后重建
@@ -987,7 +948,7 @@ function setupIntro(context: SetupContext): IntroController {
 		.set(list, { autoAlpha: 1 }, 0.95);
 	motion.duration(1);
 
-	const measure = (): number => {
+	const measure = (imageWidth: number, imageHeight: number): number => {
 		// 先清掉上一轮 FLIP / 横排位移，否则量到的源位置会包含 transform
 		gsap.set(keyWords, { x: 0, y: 0, scale: 1 });
 		gsap.set(halves, { x: 0, y: 0 });
@@ -995,6 +956,31 @@ function setupIntro(context: SetupContext): IntroController {
 
 		const introRect = intro.getBoundingClientRect();
 		trackHeight = introRect.height;
+		// 图片展开后才描线，根据未变形的原图和两侧余白确定起点、折点及文字基线。
+		const gutter = (introRect.width - imageWidth) / 2;
+		const margin = introRect.width * 0.018;
+		const elbow = gutter * 0.76;
+		for (const { label, line } of asides) {
+			const isRight = label.dataset.side === "right";
+			const isTop = label.dataset.side === "top-left";
+			const x = (fromEdge: number) =>
+				isRight ? introRect.width - fromEdge : fromEdge;
+			const pinX = x(gutter + imageWidth * (isTop ? 0.23 : 0.29));
+			const pinY =
+				trackHeight / 2 +
+				imageHeight * (isTop ? -0.37 : isRight ? -0.19 : 0.17);
+			const labelY =
+				pinY + imageHeight * (isTop ? 0.09 : isRight ? 0.22 : 0.14);
+			label.style.setProperty("--pin-x", `${pinX}px`);
+			label.style.setProperty("--pin-y", `${pinY}px`);
+			label.style.setProperty("--label-x", `${x(isRight ? elbow : margin)}px`);
+			label.style.setProperty("--label-y", `${labelY}px`);
+			label.style.setProperty("--label-width", `${elbow - margin}px`);
+			line.setAttribute(
+				"d",
+				`M${pinX} ${pinY}H${x(gutter * 0.91)}L${x(elbow)} ${labelY}H${x(margin)}`,
+			);
+		}
 		const firstRow = timelineItems[0];
 		const secondRow = timelineItems[1];
 		rowGap =
@@ -1106,10 +1092,10 @@ function setupIntro(context: SetupContext): IntroController {
 			half.style.transform = `translate3d(0, ${direction * push}px, 0)`;
 		}
 
-		// 「以 / 及」：垂直张开到约 1/3 时模糊入场，等技术栈排成横排后再模糊滑出
+		// 「以 / 及」在编号入场时退开，给两侧批注腾出位置。
 		const alsoIn = smoothstep(progressBetween(open, 0.28, 0.48));
 		const alsoOut = smoothstep(
-			progressBetween(progress, ROW_END, Math.min(1, ROW_END + 0.06)),
+			progressBetween(progress, ASIDE_ENTER_START, ASIDE_ENTER_START + 0.06),
 		);
 		for (const [index, label] of alsoLabels.entries()) {
 			const isTopLeft = label.dataset.side === "top-left";
@@ -1151,41 +1137,45 @@ function setupIntro(context: SetupContext): IntroController {
 			item.style.setProperty("--row-capsule", String(row));
 		}
 
-		// 左右 AI / 绘图：三颗气泡按序号错峰弹入，退场统一朝图片方向淡出
+		// 先让文字失焦消失，再沿原路径从外端擦回编号，最后收掉编号。
 		const asideIn = progressBetween(
 			progress,
 			ASIDE_ENTER_START,
 			ASIDE_ENTER_END,
 		);
-		const asideOut = smoothstep(
-			progressBetween(progress, ASIDE_EXIT_START, ASIDE_EXIT_END),
+		const asideOut = progressBetween(
+			progress,
+			ASIDE_EXIT_START,
+			ASIDE_EXIT_END,
 		);
-		for (const [index, label] of asideLabels.entries()) {
-			const side = label.dataset.side;
-			const isLeftSide = side !== "right";
-			// 错峰只推迟起跑，收尾仍对齐到同一时刻，三颗气泡不会拖成一条长尾
+		for (const [index, { label }] of asides.entries()) {
 			const delay = index * ASIDE_STAGGER;
-			const local = clamp(
-				(asideIn - delay) / Math.max(0.0001, 1 - delay),
-				0,
-				1,
+			const local = progressBetween(
+				asideIn,
+				delay,
+				1 - (asides.length - 1) * ASIDE_STAGGER + delay,
 			);
-			const enter = easeOutBack(local);
-			// 左上气泡从上方弹入，左下和右侧气泡从下方弹入
-			const startY =
-				side === "top-left" ? -SIDE_ENTER_DISTANCE : SIDE_ENTER_DISTANCE;
-			const y = (1 - enter) * startY;
-			const x = (isLeftSide ? 1 : -1) * SIDE_EXIT_DISTANCE * asideOut;
-			// easeOutBack 的过冲用来做 Q 弹：放大一点再回弹；退场只淡出与漂移，不再缩一档
-			const scale = 0.72 + 0.28 * enter;
-			const rotate = (isLeftSide ? -4 : 4) * (1 - enter);
-			label.style.opacity = String(clamp(local * 1.5, 0, 1) * (1 - asideOut));
-			label.style.transform = `translate(${x}px, ${y + 18 * asideOut}px) translateY(-50%) scale(${scale}) rotate(${rotate}deg)`;
+			const pin =
+				easeOutBack(progressBetween(local, 0, 0.25)) *
+				(1 - smoothstep(progressBetween(asideOut, 0.84, 1)));
+			const trace =
+				smoothstep(progressBetween(local, 0.19, 0.74)) *
+				(1 - smoothstep(progressBetween(asideOut, 0.32, 0.87)));
+			const caption =
+				smoothstep(progressBetween(local, 0.74, 1)) *
+				(1 - smoothstep(progressBetween(asideOut, 0, 0.32)));
+			label.style.setProperty("--pin", String(pin));
+			label.style.setProperty("--trace", String(trace));
+			label.style.setProperty("--caption", String(caption));
 		}
 	};
 
 	const destroy = (): void => {
 		motion.kill();
+		for (const { label, line } of asides) {
+			label.removeAttribute("style");
+			line.removeAttribute("d");
+		}
 		gsap.killTweensOf([...normalWords, ...keyWords, ...items, ...halves]);
 		gsap.set(intro, { autoAlpha: 0 });
 	};
@@ -1226,7 +1216,6 @@ function setupStageImages({
 }
 
 async function initializeHomeBlinds(root: HTMLElement, generation: number) {
-	const config = parseRuntimeConfig(root);
 	const [{ gsap }, { ScrollTrigger }] = await Promise.all([
 		import("gsap"),
 		import("gsap/ScrollTrigger"),
@@ -1241,7 +1230,6 @@ async function initializeHomeBlinds(root: HTMLElement, generation: number) {
 		root,
 		gsap,
 		ScrollTrigger,
-		config,
 		signal: abortController.signal,
 	};
 
@@ -1290,7 +1278,7 @@ async function initializeHomeBlinds(root: HTMLElement, generation: number) {
  * Swup 容器被替换之前拆掉整层。
  * 只挂 astro:page-load 的话，清理会推迟到 content:replace 之后 ——
  * 那时被 pin 的 section 和 ScrollTrigger 自己插的 .pin-spacer 已经随容器一起摘掉，
- * kill() 变成在游离节点上做 revert；而离场淡出期间背景循环与图片轨道还在跑。递增 generation 同时作废仍在飞的异步初始化。
+ * 递增 generation 同时作废尚未完成的异步初始化。
  * 复位 activeRoot 后，下一次 bootHomeBlinds 会照常重建（非首页时两者同为 null，直接短路）。
  */
 export function teardownHomeBlinds(): void {
@@ -1318,7 +1306,7 @@ export async function bootHomeBlinds(): Promise<void> {
 	delete nextRoot.dataset.homeBlindsReady;
 	const generation = bootGeneration;
 	try {
-		// 只等 pin 建立，不等入场动画与无限循环播放，供导航恢复历史坐标使用。
+		// 只等 pin 建立，不等入场动画，供导航恢复历史坐标使用。
 		const cleanup = await initializeHomeBlinds(nextRoot, generation);
 		if (!cleanup) return;
 		if (

@@ -84,7 +84,7 @@ export const homeConfig: HomeConfig = {
 		},
 	},
 
-	// 桌面端影像叙事：背景视差揭示（全屏磨砂玻璃衬底）→ 五幕画面横向叙事
+	// 桌面端影像叙事：技术栈揭示 → 横向行记
 	homeBlinds: {
 		enabled: true,
 		reveal: {
@@ -107,7 +107,7 @@ export const homeConfig: HomeConfig = {
 				},
 				// 图片垂直展开时左上角的「以」、右下角的「及」
 				also: { left: "以", right: "及" },
-				// 图片放大后贴着图片弹入的三个批注气泡
+				// 图片上的三个编号分别引到两侧批注。
 				aside: [
 					{ text: "还染上了AI绘图", side: "top-left" },
 					{ text: "佬，KKT，球画师串😍", side: "bottom-left" },
@@ -135,109 +135,63 @@ export const homeConfig: HomeConfig = {
 			],
 		},
 		scenes: {
-			scrollDistance: 3400,
-			// 背景跑马灯胶带：三条斜线按端点位置摆开——
-			// 左侧线从底部 1/4 处连到顶部 1/2 处；右侧线从右下角连到顶部左侧 1/4 处；
-			// 下方线从右下角连到右侧下方的 1/4 高度处。
-			// 文案用完整诗句（古诗与流行句混排）；angle 为倾角（度，正值顺时针）、
-			// top/centerX 为中心点落位（%）、thickness 为厚度（px）、speed 为基础速度（px/s）。
-			// 胶带会一直匀速滚动（斜纹按半速跟随），横滑时加速、反向横滑时反向滚动
-			marquee: {
-				tapes: [
-					{
-						text: "江城如画里，山晚望晴空，两水夹明镜，双桥落彩虹。人烟寒橘柚，秋色老梧桐。谁念北楼上，临风怀谢公。",
-						angle: -66,
-						top: 50,
-						centerX: 37.5,
-						thickness: 92,
-						speed: 120,
-					},
-					{
-						text: "雾景澄秋，一晚风吹尽朝来雨。夕阳烟树，万里山光暮",
-						angle: 37,
-						top: 50,
-						centerX: 62.5,
-						thickness: 74,
-						speed: 88,
-					},
-					{
-						text: "年年岁岁花相似，岁岁年年人不同",
-						angle: -8,
-						top: 87.5,
-						centerX: 50,
-						thickness: 88,
-						speed: 104,
-					},
-				],
-			},
-			// 留言墙气泡：同屏去重，每轮不放回；weight 越大越优先出场，缺省按 1 算。
-			// 气泡只出文字不出图；文案是 2025—2026 网络热梗与站内老梗混排，梗过时了直接换掉就行
-			bubbleMessages: [
-				{ text: "Token来", weight: 5 },
-				{ text: "昨日一去不复回 欧耶耶", weight: 4 },
-				{ text: "年更型站长", weight: 4 },
-				{ text: "我来看看怎么个事", weight: 4 },
-				{ text: "主打一个随缘更新", weight: 3 },
-				{ text: "低山臭水遇知音", weight: 3 },
-				{ text: "站长，博客开源吗", weight: 3 },
-				{ text: "活人感拉满", weight: 3 },
-				{ text: "爱你，站长", weight: 3 },
-				{ text: "版本无回滚", weight: 3 },
-				{ text: "别熬夜了", weight: 3 },
-				{ text: "刚出锅，趁热看", weight: 2 },
-				{ text: "开源的，开源的", weight: 2 },
-				{ text: "哈基墩到此一游", weight: 2 },
-				{ text: "敬自己一杯", weight: 2 },
-				{ text: "感觉很赞", weight: 2 },
-				{ text: "班味有点重", weight: 2 },
-				{ text: "已收藏，下次一定看", weight: 2 },
-				{ text: "归档翻到凌晨三点", weight: 2 },
-			],
-			// 从评论区捞一条真实留言混进上面这池子：滚到影像层才异步取，且只取一次
-			commentBubble: {
-				enabled: true,
-				weight: 4,
-			},
+			scrollDistance: 5200,
+			// 首幅与上一幕共用 reveal.backgroundImage，末幅的 image 同时用作结尾明信片。
+			// 每幅可单独设置 burnCover（烧蚀前的图）和 sticker（贴图），省略对应字段即可移除效果。
+			// 标题按换行符分行，日期可选。
 			composite: {
-				title: "筑一间小屋",
-				description: "以代码为梁、热爱为瓦，荒原上筑起一间自己的小屋。",
-				alt: "第一幕插画",
-				// 明信片左下角标题下的完整日期；删掉即只显示标题
+				title: "Hello,\nworld.",
+				sticker: "/assets/images/home-blinds/act2/milk-tea.webp",
+				description: "敲下第一行代码，我在网上盖了间小屋。",
+				alt: "蓝发少女从松枝间探出头来",
 				date: "2026 / 05 / 07",
 			},
 			items: [
 				{
-					title: "小屋落户",
-					description: "一纸备案落定，小屋自此有门有牌，堂堂正正晒着太阳。",
-					image: "/assets/images/home-blinds/act2/1.avif",
-					alt: "第二幕插画",
+					title: "Anybody\nhome?",
+					description: "门牌挂好了。第一个敲门的，会是谁？",
+					image: "/assets/images/home-blinds/act2/violet-eyes.webp",
+					burnCover: "/assets/images/home-blinds/act2/flowers.webp",
+					alt: "手捧鲜花的少女渐渐隐去，露出紫色双眼的特写",
 					date: "2026 / 06 / 10",
 				},
 				{
-					title: "尘满窗台",
-					description: "人往学海拾新，倦意悄悄落了窗，小屋静候，蒙上薄尘。",
+					title: "Come\non in.",
+					description: "窗边还有个位置，留给你。",
+					image: "/assets/images/home-blinds/act2/window-interview.webp",
+					alt: "百叶窗前，戴眼镜的少女抱着猫与来客交谈",
+					sticker: "/assets/images/aut-master.webp",
+				},
+				{
+					title: "Be right\nback.",
+					description: "说好只离开一会儿，窗台却落了灰。",
 					image: "/assets/images/home-blinds/act2/2.avif",
-					alt: "第三幕插画",
+					alt: "穿红色外套的少女站在逆光里",
 					date: "2026 / 06 / 21",
 				},
 				{
-					title: "重燃灯火",
-					description: "拂去薄尘，重燃灯火，一砖一瓦再把小屋细细打磨。",
+					title: "Lights\non!",
+					description: "八月的一个晚上，小屋又亮起了灯。",
 					image: "/assets/images/home-blinds/act2/3.avif",
-					alt: "第四幕插画",
+					burnCover: "/assets/images/home-blinds/act2/pink-sword.webp",
+					alt: "烟花绽开，少女抱着一只黑猫",
+					sticker: "/assets/images/home-blinds/act2/cat-sticker.webp",
 					date: "2026 / 08 / 18",
 				},
 				{
-					title: "抵达之前",
-					description: "笔墨暂歇，来日方长；下一程山水，且歌且行。",
-					image: "/assets/images/home-blinds/act2/4.webp",
-					alt: "第五幕插画",
+					title: "See you\ndown the\nroad.",
+					description: "月亮升起来的时候，我朝你挥了挥手。",
+					image: "/assets/images/home-blinds/act2/golden-hall.webp",
+					sticker: "/assets/images/aut-master.webp",
+					alt: "暖金色灯光下，少女在人群中微笑",
 					date: "2026 / 09 / 01",
 				},
-			],
-			standImages: [
-				"/assets/images/home-blinds/act2-doll/1.webp",
-				"/assets/images/home-blinds/act2-doll/2.webp",
+				{
+					title: "And away\nwe go.",
+					description: "下一程，跟着鸽群去看看。",
+					image: "/assets/images/home-blinds/act2/seaside-postcard.webp",
+					alt: "阳光洒在海面上，蓝发少女在码头笑着抬手致意",
+				},
 			],
 		},
 	},

@@ -227,13 +227,18 @@ export type NavBarConfig = {
 };
 
 export type HomeBlindsSceneItem = {
-	/** 明信片左下角的标题，显示在完整日期上方 */
+	/** 按换行符切分的分行标题 */
 	title: string;
-	/** 明信片底部的介绍文案 */
+	/** 镜头旁的行记正文 */
 	description: string;
+	/** 主图，设置 burnCover 后在烧蚀过程中显现 */
 	image: string;
+	/** 烧蚀前覆盖主图的图片 */
+	burnCover?: string;
+	/** 随镜头移动的装饰贴图 */
+	sticker?: string;
 	alt: string;
-	/** 标题下方的完整日期，如 "2026 / 03 / 14"；留空则只显示标题 */
+	/** 断续时间轴上的日期，无日期的镜头仅标序号 */
 	date?: string;
 };
 
@@ -275,46 +280,15 @@ export type HomeBlindsIntroConfig = {
 	skills: Record<string, HomeBlindsSkill>;
 	/** 图片垂直展开时左上角的「以」和右下角的「及」 */
 	also: HomeBlindsSideText;
-	/** 图片放大后贴着图片弹出的批注气泡，可配置三条 */
+	/** 图片中的编号与两侧引线批注，可配置三条 */
 	aside: HomeBlindsAsideItem[];
-};
-
-/**
- * 留言墙的一条气泡：每轮不放回，weight 越大越优先出场，缺省为 1。
- * 气泡只出文字，不带图。
- */
-export type HomeBlindsBubbleMessage = {
-	/** 气泡文字 */
-	text: string;
-	weight?: number;
-};
-
-/** 一条跑马灯胶带：斜着横贯影像层，文字沿着胶带循环滚动 */
-export type HomeBlindsMarqueeTape = {
-	/** 胶带上循环滚动的文字（会重复铺满整条胶带） */
-	text: string;
-	/** 倾斜角度（度，正值顺时针） */
-	angle: number;
-	/** 纵向落位（占影像层高度的百分比，指胶带中心线） */
-	top: number;
-	/** 横向落位（占影像层宽度的百分比，指胶带中心点） */
-	centerX: number;
-	/** 胶带厚度（px），文字大小随之等比缩放 */
-	thickness: number;
-	/** 基础滚动速度（px/s），恒定匀速，横滑时叠加加速 */
-	speed: number;
-};
-
-/** 背景跑马灯配置：胶带条数可自由增减 */
-export type HomeBlindsMarqueeConfig = {
-	tapes: HomeBlindsMarqueeTape[];
 };
 
 export type HomeBlindsConfig = {
 	/** 是否启用桌面端首页双层影像交互 */
 	enabled: boolean;
 	reveal: {
-		/** 背景图：第一幕从列表缝隙里展开的图片，也是首张明信片的照片 */
+		/** 背景图：第一幕从列表缝隙里展开的图片，也是横向画卷的第一张图 */
 		backgroundImage: string;
 		/** 第一幕技术陈述 */
 		intro: HomeBlindsIntroConfig;
@@ -324,23 +298,10 @@ export type HomeBlindsConfig = {
 	scenes: {
 		/** 横向影像层固定滚动距离，越小则横移越快 */
 		scrollDistance: number;
-		/** 背景跑马灯胶带：三条斜带各自匀速跑，文字写在每条里 */
-		marquee: HomeBlindsMarqueeConfig;
-		/** 影像层身后留言墙的气泡文案，可自由增减条数 */
-		bubbleMessages: HomeBlindsBubbleMessage[];
-		/** 从评论区捞一条真实留言混进气泡池（目前只有 Waline 支持） */
-		commentBubble: {
-			/** 是否开启。评论系统没开、或开的不是 Waline 时一次请求都不会发 */
-			enabled: boolean;
-			/** 捞回来的那条的权重，与写死的那些一起参与加权随机 */
-			weight: number;
-		};
-		/** 由揭示层背景合成的首幕文案（序幕） */
-		composite: Omit<HomeBlindsSceneItem, "image" | "alt"> & { alt: string };
-		/** 后续画面，运行时最多读取前 4 张 */
+		/** 序幕与第一幕共用图片 */
+		composite: Omit<HomeBlindsSceneItem, "image">;
+		/** 后续镜头，按横向阅读顺序排列 */
 		items: HomeBlindsSceneItem[];
-		/** 底部图片列表：限制单张尺寸、底边对齐；每张独立往返与拖拽，显示全部图片 */
-		standImages: string[];
 	};
 };
 
@@ -413,7 +374,7 @@ export type HomeConfig = {
 			color?: string;
 		};
 	};
-	/** 桌面端首页揭示层与横向明信片层 */
+	/** 桌面端首页揭示层与横向行记 */
 	homeBlinds: HomeBlindsConfig;
 	links: {
 		name: string;

@@ -204,24 +204,13 @@ const skillOf = (word: string) => intro.skills[word];
 		</div>
 	</div>
 
-	<!-- 图片放大后贴着图片弹入的批注气泡，每个左侧带一个 Q 形编号 -->
-	{
-		intro.aside.length > 0 && (
-			<>
-				{intro.aside.map((item, index) => (
-					<span
-						class="home-blinds-intro__aside"
-						data-intro-aside
-						data-side={item.side}
-						aria-hidden="true"
-					>
-						<span class="home-blinds-intro__aside-note" aria-hidden="true">
-							{index + 1}
-						</span>
-						{item.text}
-					</span>
-				))}
-			</>
-		)
-	}
+	{intro.aside.map((item, index) => (
+		<div class="home-blinds-intro__aside" data-intro-aside data-side={item.side} aria-hidden="true">
+			<svg class="home-blinds-intro__leader" width="100%" height="100%" fill="none">
+				<path pathLength="1" />
+			</svg>
+			<span class="home-blinds-intro__aside-note">{index + 1}</span>
+			<span class="home-blinds-intro__aside-text">{item.text}</span>
+		</div>
+	))}
 </div>

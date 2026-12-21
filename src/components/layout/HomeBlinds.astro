@@ -1,52 +1,16 @@
 ---
 import HomeBlindsIntro from "@components/layout/HomeBlindsIntro.astro";
 import HomeBlindsScene from "@components/layout/HomeBlindsScene.astro";
-import { commentConfig, homeConfig } from "@/config";
-import type { HomeBlindsSceneItem } from "@/types/config";
+import { homeConfig } from "@/config";
 
 const config = homeConfig.homeBlinds;
 const background = config.reveal.backgroundImage;
 const isEnabled = config.enabled && Boolean(background);
-const sceneItems: HomeBlindsSceneItem[] = [
-	{
-		...config.scenes.composite,
-		image: background,
-	},
-	...config.scenes.items.slice(0, 4),
+const sceneItems = [
+	{ ...config.scenes.composite, image: background },
+	...config.scenes.items,
 ];
-const standImages = config.scenes.standImages;
-/** 背景跑马灯胶带：文字、角度、落位、厚度与速度全部来自配置 */
-const marqueeTapes = config.scenes.marquee.tapes.filter(
-	(tape) => tape.text.trim().length > 0,
-);
-/** 每条胶带初始铺几份文字，控制器挂载后按胶带宽度补足 */
-const MARQUEE_SEED_REPEAT = 4;
-/** 气泡槽位上限：控制器按权重排出不重复队列，飘完一条回收再填下一条。
- *  槽位多 = 同屏更密，弹幕才铺得满顶部那一条 */
-const BUBBLE_COUNT = 16;
-const bubbleMessages = config.scenes.bubbleMessages.filter(
-	(message) => (message.text ?? "").trim().length > 0,
-);
-/**
- * 评论区那条能不能取，在构建期就判完：只有 Waline 开着才有意义。
- * 判不过就把 enabled 压成 false，客户端一次请求都不会发，运行时不必再猜。
- */
-const commentBubble = {
-	enabled:
-		config.scenes.commentBubble.enabled &&
-		commentConfig.type === "waline" &&
-		Boolean(commentConfig.waline?.serverURL),
-	serverURL: commentConfig.waline?.serverURL ?? "",
-	lang: commentConfig.waline?.lang ?? "zh-CN",
-	weight: Math.max(1, config.scenes.commentBubble.weight),
-};
-const runtimeConfig = {
-	scenes: {
-		sceneCount: sceneItems.length,
-		bubbleMessages,
-		commentBubble,
-	},
-};
+const flock = Array.from({ length: 17 }, (_, i) => i + 1);
 ---
 
 <div
@@ -56,8 +20,7 @@ const runtimeConfig = {
 	data-pagefind-ignore
 >
 	<div class="home-blinds__fixed-stage" data-blinds-stage aria-hidden="true">
-		<!-- 第一幕的纯色底：文字和图片都压在它上面，纸面出现前先淡出，
-		     把位置让给下方 sticky 的明信片墙。 -->
+		<!-- 技术栈退场后露出下方的画卷。 -->
 		<div class="home-blinds__intro-backdrop" data-blinds-backdrop></div>
 
 		<!-- 图片背后的「以 / 及」：在图片下层，被图片自然盖住 1/3，不做裁切 -->
@@ -83,8 +46,7 @@ const runtimeConfig = {
 			)
 		}
 
-		<!-- 第一幕展开的图片：从技术栈列表两半之间的缝隙里长出，
-		     最后收进首张明信片的图框再交接。 -->
+		<!-- 从列表中缝展开，最终与画卷第一幅的取景重合。 -->
 		<div class="home-blinds__portal" data-scenes-portal>
 			<img
 				class="home-blinds__portal-image"
@@ -115,114 +77,147 @@ const runtimeConfig = {
 		style={`--home-blinds-scroll-distance: ${config.scenes.scrollDistance}px`}
 	>
 		<div class="home-blinds-scenes__viewport" data-scenes-viewport>
-			<!-- 背景跑马灯胶带：三条不同角度斜着横贯影像层，文字沿胶带匀速循环滚动。
-			     胶带边缘由实线与斜纹组成，入场时沿各自轴向描线展开，退场反着收走 -->
-			<div
-				class="home-blinds-scenes__marquee"
-				aria-hidden="true"
-				data-scenes-marquee
-			>
-				{
-					marqueeTapes.map((tape) => (
-						<div
-							class="home-blinds-marquee"
-							data-marquee-tape
-							style={`--marquee-angle: ${tape.angle}deg; --marquee-top: ${tape.top}%; --marquee-center-x: ${tape.centerX}%; --marquee-thickness: ${tape.thickness}px; --marquee-speed: ${Math.max(1, tape.speed)}px`}
-						>
-							<div class="home-blinds-marquee__frame" data-marquee-frame>
-								<span
-									class="home-blinds-marquee__edge home-blinds-marquee__edge--top"
-									aria-hidden="true"
-								>
-									<i
-										class="home-blinds-marquee__edge-pattern"
-										data-marquee-hatch
-									></i>
-								</span>
-								<span
-									class="home-blinds-marquee__edge home-blinds-marquee__edge--bottom"
-									aria-hidden="true"
-								>
-									<i
-										class="home-blinds-marquee__edge-pattern"
-										data-marquee-hatch
-									></i>
-								</span>
-								<div class="home-blinds-marquee__viewport">
-									<div class="home-blinds-marquee__track" data-marquee-track>
-										{Array.from({ length: 2 }).map(() => (
-											<div class="home-blinds-marquee__seq" data-marquee-seq>
-												{Array.from({ length: MARQUEE_SEED_REPEAT }).map(() => (
-													<span class="home-blinds-marquee__text">{tape.text}</span>
-												))}
-											</div>
-										))}
-									</div>
-								</div>
-							</div>
+			<div class="home-blinds-scenes__window" data-scenes-window>
+				<div class="home-blinds-scenes__board" data-scenes-board>
+					<!-- 远景的铅笔线走得慢，近处的图文从轨道上穿过。 -->
+					<svg class="home-blinds-scenes__draft" data-scenes-draft aria-hidden="true" viewBox="0 0 2800 800" preserveAspectRatio="none" fill="none" stroke="currentColor">
+						<defs>
+							<pattern id="journey-crosses" width="34" height="34" patternUnits="userSpaceOnUse">
+								<path d="M13 17h8m-4-4v8" stroke-width="1.4" />
+							</pattern>
+							<g id="journey-orbit">
+								<ellipse rx="269" ry="267" />
+								<ellipse rx="264" ry="271" stroke-dasharray="2 6" />
+								<ellipse rx="91" ry="346" transform="rotate(42)" />
+								<path d="M-340 0h686M0-329v664M-190-190l380 380M-6-282H6m-6-6v12" />
+								<path d="M-267 29A269 267 0 0 1-205-173" stroke-width="5" />
+								<circle r="22" /><circle r="5" fill="currentColor" />
+								<circle cx="269" r="5" fill="currentColor" />
+							</g>
+						</defs>
+						<use href="#journey-orbit" x="495" y="300" />
+						<use href="#journey-orbit" transform="translate(1610 592) rotate(24) scale(1.3)" />
+						<use href="#journey-orbit" transform="translate(2440 318) rotate(-87)" />
+						<path d="M0 601H263l91-91H980m79 0h116l105-105h460l125 125h153m99 0h310l133-133h240M1040 0v800M1050 110v579M2084 0v730" stroke-dasharray="11 4 2 4" />
+						<path d="M42 65H370M0 715h95l44-44h113M633 135h69l66-66h344M1788 800l315-800M1781 800l316-800M2334 709h423" stroke-width="2" />
+						<path d="M721 647h363v153H721zM1120 0h307v164h-307zM1910 246h350v184h-350zM2450 660h350v140h-350z" fill="url(#journey-crosses)" stroke="none" />
+					</svg>
+
+					<div class="home-blinds-scenes__track" data-scenes-track>
+						{sceneItems.map((item, index) => (
+							<HomeBlindsScene index={index} item={item} />
+						))}
+						<div class="home-blinds-scenes__flock" data-scenes-flock aria-hidden="true">
+							<svg width="0" height="0">
+								<defs>
+									<!-- 翅膀与躯干分开，转向和振翅都跟随滚动进度。 -->
+									<g id="journey-wing">
+										<path d="M34 33Q42 29 43 20L42 11 48 17 48 5 54 14 57 1 61 13 68 5 66 20Q65 29 56 34" />
+										<path d="M47 27l1-10m3 10 3-13m1 13 6-14" fill="none" stroke-width=".7" />
+									</g>
+									<g id="journey-dove">
+										<path d="M37 36 17 30 3 29l6 6-7 4 12 2-4 5 25-3Q52 50 68 42L83 32 97 28 89 26Q84 20 76 25L63 30 59 20 49 26" />
+										<path d="M48 41Q60 44 69 39M9 35l14 2m-9 4 10-2" fill="none" stroke-width=".8" />
+										<circle cx="84" cy="26.5" r="1" fill="currentColor" />
+									</g>
+								</defs>
+							</svg>
+							{flock.map((number) => (
+								<svg class="home-blinds-scenes__bird" data-journey-bird viewBox="0 0 100 64">
+									{number % 4 === 1 && (
+										<g class="home-blinds-scenes__target">
+											<path d="M22 13V6h57v52H22V13m-4-7h9m-5-4v8m52 48h10m-5-5v10" />
+											<text x="82" y="12" stroke="none" fill="currentColor">{String(number).padStart(2, "0")}</text>
+										</g>
+									)}
+									<use href="#journey-wing" transform="translate(7 66) scale(0.95 -0.92)" />
+									<use href="#journey-dove" />
+									<use href="#journey-wing" data-journey-wing />
+								</svg>
+							))}
 						</div>
-					))
-				}
-			</div>
-
-			<!-- 留言墙：明信片身后一排弹幕气泡各自横向飘过，飘出屏幕外那一侧时回收换一条再飘。
-			     文案由控制器去重后按权重排序，这里只给等量的空壳 -->
-			<div
-				class="home-blinds-scenes__bubbles"
-				aria-hidden="true"
-				data-scenes-bubbles
-			>
-				{
-					Array.from({ length: BUBBLE_COUNT }).map(() => (
-						<span class="home-blinds-bubble" data-scene-bubble>
-							<span class="home-blinds-bubble__body" data-scene-bubble-body>
-								<span class="home-blinds-bubble__text" data-scene-bubble-text />
-							</span>
-						</span>
-					))
-				}
-			</div>
-
-			<div class="home-blinds-scenes__track" data-scenes-track>
-				{
-					sceneItems.map((item, index) => (
-						<HomeBlindsScene
-							index={index}
-							item={item}
-							composite={index === 0}
-						/>
-					))
-				}
-			</div>
-
-			<div class="home-blinds-scenes__stands" data-scenes-stands aria-hidden="true">
-				<div class="home-blinds-scenes__stands-track" data-scenes-stands-track>
-					{
-						standImages.map((image) => (
-							<div class="home-blinds-scenes__stand" data-scenes-stand>
-								<img
-									class="home-blinds-scenes__stand-image"
-									data-scenes-stand-image
-									src={image}
-									alt=""
-									loading="lazy"
-									decoding="async"
-									draggable="false"
-								/>
-							</div>
-						))
-					}
+					</div>
+					<!-- 近景与轨道分层，缆线和支架随滚动位置横移。 -->
+					<svg
+						class="home-blinds-scenes__foreground"
+						data-scenes-foreground
+						aria-hidden="true"
+						viewBox="0 0 240 1000"
+						preserveAspectRatio="none"
+						fill="none"
+						stroke="currentColor"
+					>
+						<g data-foreground-pass="0.16">
+							<path d="M18 0 210 1000" stroke-width="4" />
+							<path d="M200 0 82 1000H74L197 0Z" fill="currentColor" stroke="none" />
+							<path d="M214 0 95 1000M28 0 65 193M145 665 210 1000" stroke-width="1.5" />
+							<g transform="translate(170 242) rotate(7)" stroke-width="2">
+								<circle r="20" />
+								<circle r="6" fill="currentColor" />
+								<path d="M-43 0H43M-8-63H8M-5-52H5M-5-41H5M-8 58H8M-8 64H8" />
+							</g>
+						</g>
+						<g data-foreground-pass="0.74">
+							<path d="M86 0v1000M101 0v1000" stroke-width="5" />
+							<path d="M107 0v1000M99 570l118-153M101 589l127-167M82 236 3 154" stroke-width="2" />
+							<path d="M86 756v-95m0-476v-40" stroke-width="17" />
+							<path d="M42 325h111v51H42zM22 351h160" stroke-width="3" />
+							<path d="M129 326v49" stroke-width="26" stroke-dasharray="3 6" />
+						</g>
+					</svg>
+					<div class="home-blinds-scenes__edge" aria-hidden="true"></div>
 				</div>
+
+				<!-- 末幅的原图框落到纸面，图下逐笔写出安徒生的句子。 -->
+				<div class="home-blinds-postcard" data-journey-postcard>
+					<div class="home-blinds-postcard__paper" aria-hidden="true"></div>
+					<div class="home-blinds-postcard__caption">
+						<svg
+							class="home-blinds-postcard__script"
+							viewBox="0 0 542 88"
+							role="img"
+							aria-label="To travel is to live."
+							fill="none"
+							stroke="currentColor"
+							stroke-width="3.1"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<g transform="translate(8 5) skewX(-12)">
+								<!-- To -->
+								<path pathLength="1" d="M8 27C-1 22 10 14 24 13C46 11 66 20 74 9" />
+								<path pathLength="1" d="M40 16C32 26 27 50 31 62Q33 68 42 55C48 47 55 33 62 38C68 43 62 61 54 61C43 61 49 38 58 38C57 45 67 49 78 39" />
+								<!-- travel -->
+								<g transform="translate(12 0)">
+									<path pathLength="1" d="M87 55Q101 43 107 17C96 49 94 80 119 44Q126 29 117 38C114 44 126 42 133 37C119 67 135 61 146 45C168 19 162 59 145 61C131 61 148 33 161 40L166 35C152 72 173 61 182 37C176 76 203 56 198 36C188 40 209 55 222 42C229 29 207 34 207 54C207 77 249 42 250 13C249-1 231 32 233 55C235 70 249 54 257 45" />
+									<path pathLength="1" d="M85 34Q108 29 122 32" />
+								</g>
+								<!-- is -->
+								<g transform="translate(24 0)">
+									<path pathLength="1" d="M270 41C261 66 273 71 294 35C283 40 308 52 290 61Q283 64 281 57Q297 61 310 46" />
+									<path pathLength="1" d="M273 26l1-3" />
+								</g>
+								<!-- to -->
+								<g transform="translate(37 0)">
+									<path pathLength="1" d="M319 51Q333 36 336 15C323 55 325 79 347 46C362 25 366 55 352 61C340 65 344 41 354 38C351 45 364 49 374 41" />
+									<path pathLength="1" d="M316 33Q334 29 351 31" />
+								</g>
+								<!-- live. -->
+								<g transform="translate(50 0)">
+									<path pathLength="1" d="M381 54C401 34 409 8 403 9C393 10 375 87 409 47L414 37C403 69 420 64 430 37C423 75 451 59 445 36C436 44 458 53 468 41C473 28 452 37 454 54C456 70 477 55 481 51" />
+									<path pathLength="1" d="M417 25l1-3" />
+									<path pathLength="1" d="M481 61h.8" stroke-width="4.6" />
+									<path pathLength="1" d="M348 76Q396 65 474 71" stroke-width="1.5" />
+								</g>
+							</g>
+						</svg>
+						<cite>Hans Christian Andersen</cite>
+					</div>
+				</div>
+				<div class="home-blinds-scenes__finder" aria-hidden="true"></div>
 			</div>
 		</div>
 	</section>
-
-	<script
-		type="application/json"
-		data-home-blinds-config
-		is:inline
-		set:html={JSON.stringify(runtimeConfig)}
-	/>
 </div>
 
 <script>
@@ -232,7 +227,6 @@ const runtimeConfig = {
 	} from "@/utils/home-blinds-controller";
 	import { bindHomeLayer } from "@/utils/home-lifecycle";
 
-	// Swup 换页前停止舞台、跑马灯和拖拽轨道。
 	bindHomeLayer("blinds", {
 		media: "(min-width: 769px)",
 		boot: bootHomeBlinds,
