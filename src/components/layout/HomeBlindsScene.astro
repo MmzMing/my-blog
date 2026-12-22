@@ -11,11 +11,35 @@ const { index, item } = Astro.props;
 const number = String(index + 1).padStart(2, "0");
 const lines = item.title.split("\n");
 const date = item.date && dayjs(item.date.replace(/\s+/gu, ""));
-const marks = ["globe", "key", "flower", "hourglass", "bolt", "moon", "plane"];
+const marks = ["globe", "key", "flower", "hourglass", "bulb", "moon", "plane"];
 const mark = marks[index % marks.length];
 const { burnCover: cover, sticker } = item;
 const maskId = `journey-ash-${index}`;
 const isSelected = mark === "key" || mark === "hourglass" || mark === "moon";
+// 轴线末端接上当幕的线稿。第五幕的日期竖排，没有尾线。
+const vignette = [
+	"M1 13H13M21 8l-5 5 5 5M28 5l-5 16M30 8l5 5-5 5M38 13h6L56 3l12 10h7M48 10v11h6v-7h5v7h6V6h-4v1",
+	"M1 19h30V5h16v14h27M31 5l11-3v20l-11-3M38 12h1M52 9q4 3 0 6M56 6q7 6 0 12",
+	"M1 21h74M19 21V3h23v18M30 3v18M19 12h23M23 9l3-3M34 18l3-3M52 15h10l-2 6h-6zM57 15q-1-7-8-7 1 6 8 7 0-9 8-10-1 8-8 10",
+	"M1 12h26a10 10 0 1 0 3-7l-3 3m0-5v5h5M37 6v6l5 3M50 12h25",
+	null,
+	"M1 18h22q2-5 8-4M42 3a10 10 0 1 0 12 13A11 11 0 0 1 42 3ZM49 5h6m-3-3v6M55 19h20",
+	"M1 18C29 22 35 3 24 6 14 9 31 28 50 10M43 6q7-1 9 5 2-7 12-9M59 15q5 0 7 4 2-5 9-6",
+][index];
+// 两层印记共用同一套方体数字，零的斜切留白贯穿各幕。
+const digits = [
+	"M0 0H49V64H0ZM17 15V28L32 20V15ZM17 44V49H32V36Z",
+	"M2 12 23 0H40V49H48V64H3V49H19V23L2 31Z",
+	"M0 0H48V32L19 45V49H48V64H0V34L29 21V15H18V22H0Z",
+	"M1 0H48V25L40 31 48 37V64H0V48H29V39H10V25H29V16H1Z",
+	"M12 0 30 4 19 36 29 35V0H47V34L54 33V49L47 50V64H29V51L-2 53V41Z",
+	"M1 0H48V15H19V23H48V58L42 64H0V48H29V39H1Z",
+	"M0 7 7 0H48V15H18V24L48 21V64H0ZM18 39V50H30V38Z",
+	"M0 0H49V14L27 64H6L29 16H0Z",
+	"M0 0H48V26L42 32 48 38V64H0V38L6 32 0 26ZM18 14V25H30V14ZM18 39V50H30V39Z",
+	"M0 0H48V57L41 64H0V49H30V40L0 43ZM18 14V26L30 25V14Z",
+];
+const numberId = `journey-number-${index}`;
 let letterIndex = 0;
 ---
 
@@ -65,8 +89,23 @@ let letterIndex = 0;
 	</div>
 
 	<div class="home-blinds-scene__axis">
-		<span class="home-blinds-scene__index" aria-hidden="true">{number}</span>
+		<svg class="home-blinds-scene__index" viewBox={`0 0 ${number.length * 51} 64`} aria-hidden="true">
+			<defs>
+				<g id={numberId} fill-rule="evenodd">
+					{Array.from(number).map((digit, i) => (
+						<path d={digits[Number(digit)]} transform={`translate(${i * 51} 0)`} />
+					))}
+				</g>
+			</defs>
+			<use href={`#${numberId}`} class="home-blinds-scene__outline" fill="none" stroke="currentColor" stroke-width="1.35" />
+			<use href={`#${numberId}`} fill="currentColor" />
+		</svg>
 		{date && <time datetime={date.format("YYYY-MM-DD")}>{date.format("YYYY.MM.DD")}</time>}
+		{vignette && (
+			<svg class="home-blinds-scene__vignette" viewBox="0 0 76 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+				<path d={vignette} />
+			</svg>
+		)}
 	</div>
 	<div class="home-blinds-scene__copy" data-scene-copy style={`--length: ${lines.join("").length}`}>
 		<h2 class="home-blinds-scene__title" aria-label={lines.join(" ")}>
@@ -118,8 +157,12 @@ let letterIndex = 0;
 					<path d="M32 13v10Q32 37 56 50 32 63 32 77v10M80 13v10Q80 37 56 50 80 63 80 77v10M56 48v9M4 39h18M10 52h20M2 65h14" fill="none" stroke="currentColor" stroke-width="5" />
 				</g>
 			)}
-			{mark === "bolt" && (
-				<path d="M52 3 12 58h31L30 98l59-65H56L82 3ZM7 22l17 10 3-6-15-12ZM72 71l16 14 6-8-19-10Z" />
+			{mark === "bulb" && (
+				<g transform="rotate(12 50 50)">
+					<path d="M36 72C36 62 22 58 22 41a28 28 0 1 1 56 0c0 17-14 21-14 31ZM36 77h28v7H36Zm4 12h20a10 8 0 0 1-20 0Z" />
+					<path d="M45 72V55L36 40l14 7 14-7-9 15v17" fill="none" stroke="var(--paper)" stroke-width="5" stroke-linejoin="round" />
+					<path d="M50 2v6M18 10l7 8M3 39h11M9 67l9-6M82 10l-7 8M97 39H86M91 67l-9-6" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" />
+				</g>
 			)}
 			{mark === "moon" && (
 				<path d="M48 6A45 45 0 1 0 94 56 36 36 0 0 1 48 6ZM73 3Q74 25 95 26 74 28 73 49 71 28 50 26 71 25 73 3Z" />

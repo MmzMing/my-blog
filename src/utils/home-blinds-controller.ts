@@ -25,28 +25,31 @@ const STAGE_MAX_DURATION = 0.62;
    图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进画卷首幅取景框。
    每段占多少滚动由「这一段有多少动作」决定：正文、碎片这类连续运动给长，
    淡入淡出与交接给短，避免「滚半屏没动静、再滚一下连跳三拍」。 */
-const ENTRY_END = 0.07;
+/* 第一幕揭示占的屏数，需与 home-blinds.css 中 .home-blinds-scenes 的高度一致。
+   段数拉长到六屏后正文逐词消失与飞入的滚动行程更宽裕，不会两下就滑完。 */
+const REVEAL_SCREENS = 6;
+const ENTRY_END = 0.06;
 /** 站点数据交接后的磨砂百叶揭示：横条从下往上错峰打开 */
-const GLASS_OPEN_START = 0.07;
-const GLASS_OPEN_END = 0.18;
-const INTRO_START = 0.22;
-const INTRO_END = 0.46;
-const LINE_START = 0.49;
-const LINE_END = 0.555;
-const OPEN_START = 0.555;
-const OPEN_END = 0.675;
+const GLASS_OPEN_START = 0.06;
+const GLASS_OPEN_END = 0.15;
+const INTRO_START = 0.16;
+const INTRO_END = 0.52;
+const LINE_START = 0.545;
+const LINE_END = 0.61;
+const OPEN_START = 0.61;
+const OPEN_END = 0.72;
 /** 竖向扩张到 1/3、左右「以 / 及」入场时，技术栈就开始缩成横排 */
-const ROW_START = 0.6;
-const ROW_END = 0.765;
+const ROW_START = 0.645;
+const ROW_END = 0.79;
 /** 图片张开后依次标出编号、引线和两侧的文字。 */
-const ASIDE_ENTER_START = 0.665;
-const ASIDE_ENTER_END = 0.801;
+const ASIDE_ENTER_START = 0.7;
+const ASIDE_ENTER_END = 0.81;
 const ASIDE_STAGGER = 0.12;
-const EXIT_START = 0.85;
-const EXIT_END = 0.905;
-const ASIDE_EXIT_START = 0.841;
-const ASIDE_EXIT_END = 0.91;
-const SETTLE_START = 0.91;
+const EXIT_START = 0.845;
+const EXIT_END = 0.9;
+const ASIDE_EXIT_START = 0.835;
+const ASIDE_EXIT_END = 0.905;
+const SETTLE_START = 0.905;
 const SETTLE_END = 0.997;
 const PHOTO_HANDOFF = 1;
 /** 图片开始时的水平细条高度（px） */
@@ -678,8 +681,11 @@ function setupScenes(
 	const syncScroll = (trigger: ScrollTriggerInstance, settle = false): void => {
 		if (signal.aborted) return;
 		const scroll = window.scrollY;
-		// 第一幕占四屏，进入时一屏，粘滞后三屏。
-		galleryStart = trigger.start + 3 * sizes.stageHeight + sizes.viewportHeight;
+		// 第一幕占 REVEAL_SCREENS 屏，进入时一屏，粘滞后余下几屏给正文与展开。
+		galleryStart =
+			trigger.start +
+			(REVEAL_SCREENS - 1) * sizes.stageHeight +
+			sizes.viewportHeight;
 		galleryEnd = trigger.end - sizes.viewportHeight;
 		// 快速跨过粘滞边界时，首幅取景框会随页面离场。
 		viewportTop =

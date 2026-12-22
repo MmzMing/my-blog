@@ -26,10 +26,10 @@
 	--home-blinds-stage-height: 100vh;
 	position: relative;
 	width: 100%;
-	/* 四屏揭示，横移距离独立计算，末尾另外留出收拢与书写的空间。 */
+	/* 六屏揭示（与控制器 REVEAL_SCREENS 同步），横移距离独立计算，末尾另外留出收拢与书写的空间。 */
 	--home-blinds-outro-screens: 1.6;
 	height: calc(
-		(4 + var(--home-blinds-outro-screens)) * var(--home-blinds-stage-height) +
+		(6 + var(--home-blinds-outro-screens)) * var(--home-blinds-stage-height) +
 		max(var(--home-blinds-scroll-distance), 3.4 * var(--home-blinds-stage-height))
 	);
 }
@@ -793,7 +793,7 @@
 	--spin: 145deg;
 }
 
-.home-blinds-scene__mark[data-scene-mark="bolt"] {
+.home-blinds-scene__mark[data-scene-mark="bulb"] {
 	--spin: -42deg;
 }
 
@@ -853,28 +853,35 @@
 }
 
 .home-blinds-scene__index {
-	position: relative;
-	font: 1000 calc(4.7 * var(--unit)) / 1 "Arial Black", Arial, sans-serif;
-	letter-spacing: -0.1em;
-	-webkit-text-stroke: 0.035em;
+	flex: none;
+	width: calc(5.65 * var(--unit));
+	height: calc(4.7 * var(--unit));
+	overflow: visible;
 }
 
-.home-blinds-scene__index::before {
-	content: "";
-	position: absolute;
-	inset: -9% -22% 35% 36%;
-	border: 1px solid var(--rule);
-	transform: rotate(-7deg);
+/* 轮廓在实印背后错开，交替露出左上、右上和左下的笔画。 */
+.home-blinds-scene__outline {
+	opacity: 0.6;
+	transform: translate(-10%, -18%);
 }
 
-.home-blinds-scene__axis::after {
-	content: "";
+.home-blinds-scene:nth-child(3n + 2) .home-blinds-scene__outline {
+	transform: translate(8%, -15%) rotate(3deg);
+}
+
+.home-blinds-scene:nth-child(3n) .home-blinds-scene__outline {
+	transform: translate(-9%, 15%) rotate(-3deg);
+}
+
+.home-blinds-scene:nth-child(even) .home-blinds-scene__index use:last-child {
+	transform: rotate(-3deg);
+	transform-origin: center;
+}
+
+.home-blinds-scene__vignette {
 	width: var(--rule-length, 7.5cqw);
-	height: 1.15em;
-	background:
-		linear-gradient(currentColor 0 0) left center / 100% 1px no-repeat,
-		repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 0.45em)
-		right center / 2.3em 55% no-repeat;
+	height: auto;
+	overflow: visible;
 }
 
 .home-blinds-scene__copy {
@@ -1092,7 +1099,7 @@
 	--indent: 0.35em;
 	--emphasis: 1.35em;
 	--axis: 15% auto auto 29cqw;
-	--rule-length: 2.5cqw;
+	--rule-length: 4cqw;
 	--mark: 55% auto auto 37cqw;
 	--mark-size: 5.4;
 }
@@ -1116,14 +1123,6 @@
 .home-blinds-scene:nth-child(5) .home-blinds-scene__axis {
 	flex-direction: column;
 	writing-mode: vertical-rl;
-}
-
-.home-blinds-scene:nth-child(5) .home-blinds-scene__index {
-	writing-mode: horizontal-tb;
-}
-
-.home-blinds-scene:nth-child(5) .home-blinds-scene__axis::after {
-	display: none;
 }
 
 .home-blinds-scene:nth-child(6) {
