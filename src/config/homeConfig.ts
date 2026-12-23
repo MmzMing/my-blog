@@ -23,10 +23,10 @@ export const homeConfig: HomeConfig = {
 			columns: 6,
 			seed: 20260814,
 			scrub: 0.45,
-			// 滑动距离整体砍半，同样的滚动量推进更快
-			desktopScrollDistance: 3250,
+			// 横向展开、逐行展开和六组拼合各有行程，保留后半段照片与角色的速度
+			desktopScrollDistance: 4750,
 			desktopDialogueTailDistance: 240,
-			desktopMinViewports: 4.05,
+			desktopMinViewports: 6,
 			interactionHold: 0.06,
 		},
 		// 第二屏「订阅与联系」缩略态展示的平台，取 links 中同名链接。

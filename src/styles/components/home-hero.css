@@ -133,8 +133,7 @@ html:has(.home-hero) #top-row {
 	will-change: transform;
 }
 
-/* 散片层：碎片一进页面就摆在各自的散落位上，控制器接管后由翻面时间线决定
-   露不露（封面态整层藏着，卡缝里不漏色）。JS 未接管前这一层不可见 */
+/* 翻面只露出句子，六片横条和连线等滚动后才出现。 */
 .home-hero__mosaic-grid {
 	position: absolute;
 	inset: 0;
@@ -145,22 +144,36 @@ html:has(.home-hero) #top-row {
 	visibility: hidden;
 }
 
-/* 碎片原点（格位）落在画框里，散落位移与景深由控制器按落点换算后写入，
-   所以这里只保留布局，不再参与居中或裁切 */
+.home-hero__mosaic-links {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	fill: none;
+	stroke: color-mix(in oklch, var(--deep-text) 76%, transparent);
+	stroke-width: 1;
+	pointer-events: none;
+}
+
+/* 原点固定在拼合后的格位。裁掉横条取景框以外的图像，底色挡住穿过照片的线。 */
 .home-hero__mosaic-tile {
 	position: absolute;
 	display: block;
+	width: calc(100% / var(--home-hero-mosaic-columns));
+	height: calc(100% / var(--home-hero-mosaic-rows));
+	overflow: hidden;
+	background: var(--page-bg);
+	opacity: 0;
 	will-change: transform, opacity;
 }
 
-/* 拼图中间那句说明：散片不再避开中间，近处（z 序高）压在字上、远处（z 序低）垫在
-   字后，靠景深分出前后层次。整块按文字实际宽度居中，只留四角准星当取景框 */
+/* 卡背和舞台的句子共用取景框，两个中心点在卡缝合拢时重合。 */
 .home-hero__mosaic-line {
 	--line-mark: 0.62em;
 	position: absolute;
 	top: 50%;
 	left: 50%;
-	z-index: 15;
 	width: max-content;
 	max-width: min(86vw, 82rem);
 	margin: 0;
@@ -244,6 +257,13 @@ html:has(.home-hero) #top-row {
 	background-repeat: no-repeat;
 	background-size: calc(var(--home-hero-mosaic-columns) * 100%) calc(var(--home-hero-mosaic-rows) * 100%);
 	background-position: var(--home-hero-tile-bg-x) var(--home-hero-tile-bg-y);
+}
+
+/* 横条的六个窗口共用整行底片，缩放中心一致，拉开时逐渐回到各自的取景范围。 */
+.home-hero__mosaic-tile[data-strip] .home-hero__mosaic-tile-image {
+	width: calc(var(--home-hero-mosaic-columns) * 100%);
+	margin-left: calc(var(--home-hero-tile-column) * -100%);
+	background-size: 100% calc(var(--home-hero-mosaic-rows) * 100%);
 }
 
 .home-hero__mosaic-complete {
@@ -519,40 +539,15 @@ html:has(.home-hero) #top-row {
 	transform: rotateX(180deg);
 }
 
-/* 卡背散片：卡背自带 rotateX(180°)，卡片翻到 -180° 时两者正好抵消，
-   所以这一层按正常坐标摆位即可，翻到位的碎片朝向与舞台一致。
-   前后两层夹住中间那行字，叠压顺序与舞台按 z 序拆分的规则一致 */
-.home-hero__cover-scatter {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-}
-
-.home-hero__cover-scatter--behind {
-	z-index: 10;
-}
-
-.home-hero__cover-scatter--front {
-	z-index: 20;
-}
-
 /* 卡背上的同一行字：卡背是逐卡裁切的，所以每张卡里都放一份整幅字，
    按卡位偏移后正好落在画幅中央，翻面与悬停翻牌都能看到 */
 .home-hero__cover-word {
 	position: absolute;
 	top: var(--cover-offset-y);
 	left: var(--cover-offset-x);
-	z-index: 15;
 	width: var(--cover-print-width);
 	height: var(--cover-print-height);
 	pointer-events: none;
-}
-
-/* 单片碎片：位姿由控制器按舞台散落几何写入，卡外部分由卡面裁掉 */
-.home-hero__cover-fragment {
-	position: absolute;
-	display: block;
-	transform-origin: 50% 50%;
 }
 
 /* 印花层：每张卡里都放着一整块画布，按自己的行列位往左上挪 */

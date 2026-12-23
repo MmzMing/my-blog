@@ -6,7 +6,7 @@ import { createHeroTileLayout } from "@/utils/home-hero-motion";
 interface Props {
 	image: string;
 	config: Pick<HeroMosaicConfig, "rows" | "columns" | "seed">;
-	/** 画幅中间那句说明，压在散片层里参与前后叠压 */
+	/** 翻面后收拢成横条的句子 */
 	line: string;
 	/** 主图右上角作者标牌，空串不渲染 */
 	mainAuthor?: string;
@@ -16,28 +16,42 @@ interface Props {
 
 const { image, config, line, mainAuthor, overlay } = Astro.props;
 const tiles = createHeroTileLayout(config);
+const { rows, columns } = config;
+const mosaicStyle = [
+	`--home-hero-mosaic-image: url("${image}")`,
+	`--home-hero-mosaic-columns: ${columns}`,
+	`--home-hero-mosaic-rows: ${rows}`,
+].join(";");
 ---
 
 <div class="home-hero__visual" aria-hidden="true">
 	<span class="home-hero__mosaic-target" data-hero-mosaic-target></span>
 	<div class="home-hero__mosaic-frame" data-hero-mosaic>
-		<div class="home-hero__mosaic-grid" data-hero-mosaic-grid>
-			{/* 先于碎片入 DOM：同 z 序时碎片压在上面，与卡背的分层判断一致 */}
+		<div class="home-hero__mosaic-grid" data-hero-mosaic-grid style={mosaicStyle}>
 			<HeroMosaicLine line={line} marker />
+			<svg class="home-hero__mosaic-links" aria-hidden="true">
+				<path data-hero-mosaic-links />
+			</svg>
 			{tiles.map((tile) => (
 				<span
 					class="home-hero__mosaic-tile"
 					data-hero-tile
 					data-order={tile.order}
-					data-scatter-x={tile.scatterX}
-					data-scatter-y={tile.scatterY}
-					data-scatter-scale={tile.scatterScale}
-					data-scatter-rotation={tile.scatterRotation}
-					data-scatter-blur={tile.scatterBlur}
-					data-scatter-opacity={tile.scatterOpacity}
-					data-scatter-brightness={tile.scatterBrightness}
-					data-z={tile.zIndex}
-					style={`left: ${(tile.column / config.columns) * 100}%; top: ${(tile.row / config.rows) * 100}%; width: ${100 / config.columns}%; height: ${100 / config.rows}%; z-index: ${tile.zIndex}; --home-hero-tile-bg-x: ${(tile.column / Math.max(1, config.columns - 1)) * 100}%; --home-hero-tile-bg-y: ${(tile.row / Math.max(1, config.rows - 1)) * 100}%;`}
+					data-origin={tile.origin}
+					data-link={tile.link}
+					data-strip={tile.isStrip ? "" : undefined}
+					data-x={tile.x}
+					data-y={tile.y}
+					data-depth={tile.depth}
+					data-column={tile.column}
+					style={[
+						`left: ${(tile.column / columns) * 100}%`,
+						`top: ${(tile.row / rows) * 100}%`,
+						`z-index: ${Math.round((1 - tile.depth) * 30)}`,
+						`--home-hero-tile-column: ${tile.column}`,
+						`--home-hero-tile-bg-x: ${(tile.column / Math.max(1, columns - 1)) * 100}%`,
+						`--home-hero-tile-bg-y: ${(tile.row / Math.max(1, rows - 1)) * 100}%`,
+					].join(";")}
 				>
 					<span class="home-hero__mosaic-tile-image"></span>
 				</span>

@@ -18,14 +18,8 @@ const puzzle = createHeroPuzzleLayout();
 // 拼图中间那句说明：舞台与卡背印同一句，翻面与悬停翻牌都能看到
 const mosaicLine = i18n(I18nKey.homeMosaicLine);
 const { rows, columns, seed, ...mosaicMotion } = hero.mosaic;
-// 画幅拼图的取图变量提到整段 hero 上：舞台碎片和卡背印花共用同一套取图规则
-const mosaicStyle = [
-	`--home-hero-mosaic-image: url("${hero.photo.main.image}")`,
-	`--home-hero-mosaic-columns: ${columns}`,
-	`--home-hero-mosaic-rows: ${rows}`,
-].join(";");
 const runtimeConfig = {
-	mosaic: mosaicMotion,
+	mosaic: { rows, columns, ...mosaicMotion },
 	rain: {
 		enabled: hero.rain?.enabled ?? true,
 		intensity: hero.rain?.intensity ?? 0.6,
@@ -45,7 +39,6 @@ const introCards = intro
 	id="home-hero"
 	data-home-hero
 	data-hero-config={JSON.stringify(runtimeConfig)}
-	style={mosaicStyle}
 >
 	<svg
 		class="home-hero__puzzle"
@@ -95,7 +88,7 @@ const introCards = intro
 		<p>{mosaicLine}</p>
 	</header>
 
-	<!-- 封面卡面压在拼图散片之上，滑动翻面后让位给拼合阶段 -->
+	<!-- 翻面时卡背与舞台共用同一句话 -->
 	<HeroCover
 		title={title}
 		note={bio || occupation}

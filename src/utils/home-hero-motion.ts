@@ -1,17 +1,14 @@
 export type HeroTileLayout = {
 	row: number;
 	column: number;
+	/** 只有横条所在行需要整行连续取景。 */
+	isStrip: boolean;
 	order: number;
-	/** 散落态落点：相对 hero 宽高的百分比，可落在画幅之外的整页范围内 */
-	scatterX: number;
-	scatterY: number;
-	/** 散落态尺寸比，越远越小 */
-	scatterScale: number;
-	scatterRotation: number;
-	scatterBlur: number;
-	scatterOpacity: number;
-	scatterBrightness: number;
-	zIndex: number;
+	x: number;
+	y: number;
+	depth: number;
+	origin: number;
+	link?: number;
 };
 
 type HeroTileLayoutOptions = {
@@ -20,11 +17,7 @@ type HeroTileLayoutOptions = {
 	seed: number;
 };
 
-/** 散落分区：整页切 4×3 共 12 区，24 片正好每区两片，铺开整页又不挤成一堆 */
-const SCATTER_COLUMNS = 4;
-const SCATTER_ROWS = 3;
-/** 分区内抖动幅度（占分区宽高的比例），留边让相邻两片不至于压住 */
-const SCATTER_JITTER = 0.78;
+const round = (value: number): number => Number(value.toFixed(2));
 
 function createSeededRandom(seed: number) {
 	let value = seed >>> 0;
@@ -38,56 +31,75 @@ function createSeededRandom(seed: number) {
 }
 
 /**
- * 首屏碎片布局：一次算出「散落态」和「归位顺序」两套数据，构建期固定。
- *
- * 散落态按整页分区铺开，每片带自己的景深：近处接近原尺寸、清晰；远处缩小、
- * 发虚发灰。翻面后先看到的就是这层散片，滚动时它们才逐片滑向格位拼合。
+ * 按视频的构图放置六片主图和外围分支。每组依次记录中心百分比、景深、
+ * 从哪一片展开和额外连到哪一片。索引按下面的落点顺序排，与拼回原图的格位分开。
  */
+const UNFOLDED_LAYOUT: ReadonlyArray<
+	readonly [x: number, y: number, depth: number, origin: number, link?: number]
+> = [
+	// 向上展开
+	[6.6, 26.8, 0.79, 6, 1],
+	[18.5, 15.6, 0.58, 7],
+	[42.5, 19.8, 0.31, 8, 7],
+	[55.7, 11.4, 0.83, 9, 2],
+	[80.9, 18.1, 0.49, 10, 5],
+	[93.4, 26, 0.9, 11],
+	// 最先拉开的横条
+	[12.8, 47.3, 0.39, -1],
+	[27.3, 37.4, 0.14, 6],
+	[44.9, 48.5, 0, 7],
+	[60.9, 34, 0.25, 8],
+	[76.8, 50.3, 0.13, 9],
+	[90.7, 42.4, 0.5, 10],
+	// 向下展开
+	[15.5, 71.1, 0.56, 6, 13],
+	[30.1, 69.5, 0.26, 7, 8],
+	[50, 81.6, 0.68, 8, 15],
+	[61.7, 69.3, 0.14, 9, 10],
+	[77.4, 77.8, 0.68, 10, 15],
+	[91.1, 67.6, 0.82, 11, 16],
+	// 从上下两排继续分叉
+	[5.4, 62.9, 0.95, 12, 6],
+	[22.7, 86.6, 0.78, 13, 12],
+	[31, 12.2, 0.88, 1, 2],
+	[41, 72.5, 0.95, 13, 14],
+	[70.4, 20, 0.97, 4, 9],
+	[86.4, 85.7, 0.92, 16, 17],
+];
+
 export function createHeroTileLayout({
 	rows,
 	columns,
 	seed,
 }: HeroTileLayoutOptions): HeroTileLayout[] {
-	const tileCount = Math.max(1, rows * columns);
 	const random = createSeededRandom(seed);
-	const order = Array.from({ length: tileCount }, (_, index) => index);
-
+	const stripRow = Math.floor((rows - 1) / 2);
+	const order = Array.from({ length: rows * columns }, (_, index) => index);
 	for (let index = order.length - 1; index > 0; index--) {
 		const swapIndex = Math.floor(random() * (index + 1));
 		[order[index], order[swapIndex]] = [order[swapIndex], order[index]];
 	}
 
-	const revealOrder = new Map(
-		order.map((tileIndex, index) => [tileIndex, index]),
-	);
-	return Array.from({ length: tileCount }, (_, index) => {
-		const rank = revealOrder.get(index) ?? index;
-		// 5 与 12 互质，按归位顺序轮转分区，24 片正好把 12 个区各填两片
-		const zone = (rank * 5) % (SCATTER_COLUMNS * SCATTER_ROWS);
-		const zoneColumn = zone % SCATTER_COLUMNS;
-		const zoneRow = Math.floor(zone / SCATTER_COLUMNS);
-		const scatterX =
-			(zoneColumn + 0.5) * (100 / SCATTER_COLUMNS) +
-			(random() - 0.5) * (100 / SCATTER_COLUMNS) * SCATTER_JITTER;
-		const scatterY =
-			(zoneRow + 0.5) * (100 / SCATTER_ROWS) +
-			(random() - 0.5) * (100 / SCATTER_ROWS) * SCATTER_JITTER;
-		// 景深 0 = 最近（正常大小、清晰），1 = 最远（小、虚、暗）
-		const depth = random() ** 1.55;
+	return order.map((rank, slot) => {
+		const row = Math.floor(slot / columns);
+		const lane = slot % columns;
+		const shift = row === stripRow ? 0 : row % 2 === 0 ? 1 : -1;
+		// 相邻两列换位，边缘不绕回屏幕另一头。
+		const neighbor = lane + (lane % 2 === 0 ? shift : -shift);
+		const column = neighbor < 0 || neighbor >= columns ? lane : neighbor;
+		const point = rows === 4 && columns === 6 ? UNFOLDED_LAYOUT[slot] : null;
+		const direction = Math.sign(row - stripRow);
+		const origin = direction ? slot - direction * columns : slot - 1;
 		return {
-			row: Math.floor(index / columns),
-			column: index % columns,
+			row,
+			column,
+			isStrip: row === stripRow,
 			order: rank,
-			scatterX: Number(Math.min(100, Math.max(0, scatterX)).toFixed(3)),
-			scatterY: Number(Math.min(100, Math.max(0, scatterY)).toFixed(3)),
-			scatterScale: Number((1.02 - depth * 0.46).toFixed(3)),
-			scatterRotation: Number(
-				((random() - 0.5) * 32 * (1 - depth * 0.55)).toFixed(3),
-			),
-			scatterBlur: Number((depth ** 1.35 * 7).toFixed(3)),
-			scatterOpacity: Number((1 - depth * 0.5).toFixed(3)),
-			scatterBrightness: Number((1 - depth * 0.45).toFixed(3)),
-			zIndex: Math.round((1 - depth) * 30),
+			x: point?.[0] ?? ((lane + 0.5) * 100) / columns,
+			y: point?.[1] ?? ((row + 0.5) * 100) / rows,
+			depth: point?.[2] ?? round(random()),
+			origin: point?.[3] ?? (direction || lane ? origin : -1),
+			link: point?.[4],
 		};
 	});
 }
@@ -156,8 +168,6 @@ export type HeroPuzzleLayout = {
 	height: number;
 	seams: string[];
 };
-
-const round = (value: number): number => Number(value.toFixed(2));
 
 /**
  * 一条接缝线：沿直线走，每格中点起一个半余弦凸起再回到线上。
