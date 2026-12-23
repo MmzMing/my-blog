@@ -37,7 +37,7 @@
 }
 
 /* 角色本体的盒子，底边压在视口底边上、左缘贴住视口左缘（图本身有透明留白，
-   看着就是卡在角上）。JS 接管前保持隐藏，由 hero 时间线把它从底边推出来 */
+   看着就是卡在角上）。由首屏时间线控制原位淡入 */
 .home-hero__dialogue-anchor {
 	position: absolute;
 	bottom: 0;
@@ -46,7 +46,6 @@
 	aspect-ratio: 1;
 	opacity: 0;
 	visibility: hidden;
-	will-change: transform, opacity;
 }
 
 .home-hero__sticker {
@@ -57,7 +56,6 @@
 	filter: drop-shadow(0 0.5rem 0.8rem rgb(0 0 0 / 26%));
 	/* 支点在底边：压下去时头顶动、脚不动，才像按在桌上的一团棉花 */
 	transform-origin: 50% 100%;
-	transition: translate 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* 按下是「按下去」的挤压，不是跳一下：变扁同时变宽，体积感留住。

@@ -13,7 +13,8 @@ import "@/styles/components/home-hero-dialogue.css";
 import "@/styles/components/home-hero.css";
 import "@/styles/components/home-section.css";
 import "@/styles/components/home-mobile.css";
-import "@/styles/components/home-blinds.css";---
+import "@/styles/components/home-blinds.css";
+---
 
 <MainGridLayout
 	title="Java 后端与 AI 工程实践"
@@ -21,25 +22,49 @@ import "@/styles/components/home-blinds.css";---
 	hasOwnH1={true}
 >
 	<SiteStructuredData slot="head" />
-	<!-- 首屏主图是 LCP 元素，DOM 里又排在拼图之后才出现，这里提前拉取；
-	     拼图切片用的是同一 URL，命中同一份缓存 -->
+	<!-- 拼图切片与整图共用主图，移动版没有拼图。 -->
 	<link
 		slot="head"
 		rel="preload"
 		href={url(homeConfig.hero.photo.main.image)}
 		as="image"
 		type="image/avif"
+		media="(min-width: 769px)"
 		fetchpriority="high"
 	/>
-	<!-- 封面副标题的手写字体只在首页用到，提前拉取避免首屏出现楷体回退再换字 -->
-	<link
-		slot="head"
-		rel="preload"
-		href={url("/fonts/hong-lei-zhuo-shu-cover-note.woff2")}
-		as="font"
-		type="font/woff2"
-		crossorigin
-	/>
+	<Fragment slot="head">
+		{["permanent-marker-latin", "hong-lei-zhuo-shu-cover-note"].map((font) => (
+			<link
+				rel="preload"
+				href={url(`/fonts/${font}.woff2`)}
+				as="font"
+				type="font/woff2"
+				media="(min-width: 769px) and (prefers-reduced-motion: no-preference)"
+				crossorigin
+			/>
+		))}
+		{/* 题字和纸纹随照片出现，普通动效下让封面资源优先。 */}
+		{["zhi-mang-xing", "long-cang", "zcool-xiaowei"].map((font) => (
+			<link
+				rel="preload"
+				href={url(`/fonts/${font}-hero.woff2`)}
+				as="font"
+				type="font/woff2"
+				media="(min-width: 769px)"
+				crossorigin
+			/>
+		))}
+		{["ink-edge", "ink-brush", "xuan-grain"].map((texture) => (
+			<link
+				rel="preload"
+				href={url(`/assets/images/home/${texture}.webp`)}
+				as="image"
+				type="image/webp"
+				media="(min-width: 769px)"
+				fetchpriority="low"
+			/>
+		))}
+	</Fragment>
 	<div class="home-page">
 		<HomeHero />
 		<HomeDataLayer />

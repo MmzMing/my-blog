@@ -8,13 +8,11 @@ interface Props {
 	config: Pick<HeroMosaicConfig, "rows" | "columns" | "seed">;
 	/** 翻面后收拢成横条的句子 */
 	line: string;
-	/** 主图右上角作者标牌，空串不渲染 */
-	mainAuthor?: string;
-	/** 落位后从下方滑入、叠在照片下缘的第二张图 */
-	overlay?: { image: string; author?: string };
+	/** 第二幅画在同一画框内交替显现。 */
+	overlay?: string;
 }
 
-const { image, config, line, mainAuthor, overlay } = Astro.props;
+const { image, config, line, overlay } = Astro.props;
 const tiles = createHeroTileLayout(config);
 const { rows, columns } = config;
 const mosaicStyle = [
@@ -25,7 +23,6 @@ const mosaicStyle = [
 ---
 
 <div class="home-hero__visual" aria-hidden="true">
-	<span class="home-hero__mosaic-target" data-hero-mosaic-target></span>
 	<div class="home-hero__mosaic-frame" data-hero-mosaic>
 		<div class="home-hero__mosaic-grid" data-hero-mosaic-grid style={mosaicStyle}>
 			<HeroMosaicLine line={line} marker />
@@ -70,39 +67,19 @@ const mosaicStyle = [
 				decoding="async"
 			/>
 		</div>
-		<!-- 照片描边：8 条从四角出发到边中点的笔画，d 由控制器按实测尺寸写入，
-		     减弱动效下没有 d、不渲染，边框回退为整图 box-shadow。
-		     pathLength 取 1000 而非 1：GSAP 会把 px 单位的补间值四舍五入到整数，
-		     归一成 1 时 dashoffset 只剩 1/0 两档，蔓延会变成跳变 -->
-		<svg class="home-hero__photo-frame" data-hero-photo-frame aria-hidden="true">
-			{Array.from({ length: 8 }, () => <path pathLength="1000" />)}
-		</svg>
-		{
-			mainAuthor && (
-				<span class="home-hero__photo-author" data-hero-photo-author>
-					{mainAuthor}
-				</span>
-			)
-		}
-		{
-			overlay?.image && (
-				<div class="home-hero__photo-overlay" data-hero-photo-overlay>
-					{/* 尺寸对应 home2.avif 的当前像素尺寸，换图时同步 */}
-					<img
-						class="home-hero__photo-overlay-image"
-						src={overlay.image}
-						alt=""
-						aria-hidden="true"
-						width="3200"
-						height="1796"
-						loading="lazy"
-						decoding="async"
-					/>
-					{overlay.author && (
-						<span class="home-hero__photo-author">{overlay.author}</span>
-					)}
-				</div>
-			)
-		}
 	</div>
+	{overlay && (
+		<img
+			class="home-hero__alternate"
+			data-hero-alternate
+			data-src={overlay}
+			alt=""
+			width="3200"
+			height="1796"
+			loading="lazy"
+			fetchpriority="low"
+			decoding="async"
+		/>
+	)}
+	<div class="home-hero__paper" data-hero-paper></div>
 </div>

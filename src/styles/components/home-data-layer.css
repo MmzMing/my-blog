@@ -1,5 +1,5 @@
 /* ==========================================================================
-   首页导览四卡：蓝图描线 + 虚线围合 + 点击展开重排
+   首页导览四卡：蓝图描线 + 回纹角花 + 点击展开重排
 
    三条贯穿全文件的约定：
    1. 所有笔画 pathLength="1" 归一化，于是 stroke-dasharray / stroke-dashoffset
@@ -10,22 +10,19 @@
       --guide-flip-duration 与 home-guide-controller.ts 的 FLIP_DURATION 必须一致。
    ========================================================================== */
 
-/* 井字导引线与内容列的尺寸关系，首屏 Hero 与本层共用这一份：
-   两层竖线必须同列、横线必须同高，滚动交接时才能接成一条线。
-   --guide-col 是两条竖线之间的宽度，比卡片列更宽，向两侧外扩
-   --guide-col-inset 是卡片列与竖线之间的水平留白
-   --guide-row-inset 是卡片列与横线之间的垂直留白
-   横线通满整层宽度，竖线通满整层高度 */
+/* 外框以视口为准，内框跟随四卡版心。 */
 .home-hero,
+.home-data-layer {
+	--frame-inset: clamp(0.75rem, 1.65vmin, 1.875rem);
+	--frame-corner: clamp(2rem, 5.3vmin, 5rem);
+	--guide-frame-ink: color-mix(in srgb, var(--deep-text) 40%, transparent);
+}
+
 .home-data-layer {
 	--guide-col: clamp(20rem, 94%, 84rem);
 	--guide-col-inset: clamp(2rem, 4vw, 4rem);
 	--guide-row-inset: clamp(1.25rem, 3vh, 2.5rem);
 	--layer-pad-block: clamp(1.5rem, 4.5vh, 3.25rem);
-	--guide-frame-ink: color-mix(in srgb, var(--deep-text) 40%, transparent);
-}
-
-.home-data-layer {
 	--guide-gap: clamp(0.7rem, 1.2vw, 1.1rem);
 	--guide-radius: 1.25rem;
 	--guide-bg: var(--page-bg);
@@ -41,7 +38,7 @@
 	--guide-card-border: color-mix(in oklab, var(--guide-fg) 14%, transparent);
 	--guide-card-border-hover: color-mix(in oklab, var(--guide-fg) 30%, transparent);
 
-	/* 墨色分档：主轮廓 / 结构与纹理（虚线框墨色在上方共用规则里）。
+	/* 墨色分档：主轮廓 / 结构与纹理（回纹墨色在上方共用规则里）。
 	   线宽用画布单位（viewBox 220×140），随插画一起缩放 —— 不能配
 	   vector-effect="non-scaling-stroke"，那个属性会把 dash 度量搬到屏幕空间，
 	   pathLength 归一化随之失效，大周长闭合图形画不到尾 */
@@ -115,45 +112,85 @@
 	grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
-/* 井字导引线：容器通满整层，四条线各自贴到容器边界 */
+/* 内角只保留方结，外角沿画幅向两边出线。 */
 .home-guide__guides {
+	--corner-size: var(--frame-corner);
+	--rule-weight: clamp(2px, 0.26vmin, 3px);
+	--rule-offset: calc(var(--corner-size) / 16 - var(--rule-weight) / 2);
 	position: absolute;
-	inset: 0;
-	z-index: 0;
+	inset: var(--frame-inset);
+	color: var(--guide-frame-ink);
 	pointer-events: none;
 }
 
-/* 竖线容器宽度 = 内容列宽，水平居中，于是两条竖线正好压在列的左右边界上，
-   并且沿整层上下贯通 */
-.home-guide__guide--v {
+.home-guide__guides--inner {
+	--corner-size: min(clamp(3rem, 8.5vmin, 7rem), calc(var(--guide-col-inset) * 1.55));
+	--rule-weight: 2px;
+	/* 角花在 48 × 48 画布的第 28 单位收格，横竖两道折线分别对齐卡片边缘。 */
+	inset: calc(var(--corner-size) * -28 / 48);
+}
+
+.home-guide__corner {
 	position: absolute;
-	top: 0;
-	left: 50%;
-	width: var(--guide-col);
-	height: 100%;
-	transform: translateX(-50%);
+	width: 31%;
+	height: 29%;
 }
 
-/* 横线容器通满整层宽度，上下端点落在纵向内边距处，与内容列的上下边对齐 */
-.home-guide__guide--h {
+.home-guide__guides--inner .home-guide__corner {
+	width: var(--corner-size);
+	height: var(--corner-size);
+}
+
+.home-guide__corner:is(:nth-child(2), :nth-child(4)) {
+	right: 0;
+	scale: -1 1;
+}
+
+.home-guide__corner:nth-child(n+3) {
+	bottom: 0;
+}
+
+.home-guide__corner:nth-child(3) {
+	scale: 1 -1;
+}
+
+.home-guide__corner:nth-child(4) {
+	scale: -1 -1;
+}
+
+.home-guide__knot {
+	display: block;
+	width: var(--corner-size);
+	height: var(--corner-size);
+}
+
+.home-guide__corner path {
+	stroke-width: var(--rule-weight);
+	vector-effect: non-scaling-stroke;
+}
+
+.home-guide__guides:not(.home-guide__guides--inner) .home-guide__corner::before,
+.home-guide__guides:not(.home-guide__guides--inner) .home-guide__corner::after {
+	content: "";
 	position: absolute;
-	top: var(--layer-pad-block);
-	left: 0;
-	width: 100%;
-	height: calc(100% - 2 * var(--layer-pad-block));
+	background: currentColor;
+	transform-origin: top left;
 }
 
-.home-guide__guide {
-	overflow: visible;
+.home-guide__corner::before {
+	top: var(--rule-offset);
+	left: var(--corner-size);
+	right: 0;
+	height: var(--rule-weight);
+	scale: var(--rule-growth, 1) 1;
 }
 
-/* 井字导引线：纯静态虚线，不参与任何动效。
-   粗描边 + 长划，对齐参考站的 4px dashed 边框观感（浏览器 dashed 的划长约等于 3 倍边宽） */
-.g-guide {
-	fill: none;
-	stroke: var(--guide-frame-ink);
-	stroke-width: 4px;
-	stroke-dasharray: 14 12;
+.home-guide__corner::after {
+	left: var(--rule-offset);
+	top: var(--corner-size);
+	bottom: 0;
+	width: var(--rule-weight);
+	scale: 1 var(--rule-growth, 1);
 }
 
 .home-data-layer[data-guide-expanded] .home-guide {
@@ -1787,7 +1824,7 @@
    隐藏，这里不再重复布局规则 */
 
 @media (prefers-reduced-motion: reduce) {
-	/* 笔画直接落定、虚线框到位不流动；重排由 home-guide-controller 跳过 Flip */
+	/* 笔画直接落定；重排由 home-guide-controller 跳过 Flip */
 	.home-data-layer .guide-art .g-outline,
 	.home-data-layer .guide-art .g-hatch {
 		stroke-dashoffset: 0 !important;

@@ -336,6 +336,15 @@ export type HeroStickerConfig = {
 	};
 };
 
+export type HeroPhoto = {
+	image: string;
+	author?: string;
+	title: string;
+	pinyin: string;
+	seals: string;
+	verse: string;
+};
+
 export type HomeConfig = {
 	/** 资料卡横幅图；留空则用站长头像模糊放大兜底。支持 public 绝对路径与远程 URL */
 	avatarBanner?: string;
@@ -348,31 +357,13 @@ export type HomeConfig = {
 		/** 第二屏「订阅与联系」的缩略态平台名，对应 links 中的 name。 */
 		contact?: { platform: string };
 		sticker: HeroStickerConfig;
-		/** 拼合完成后的照片态：居中微倾后左移，右侧介绍卡片 + 下方滑入叠加图 */
+		/** 拼图落位后的画册，第二幅留空只展示首幅。 */
 		photo: {
-			/** 拼合照片态的主图；author 为右上角作者标牌，留空不显示 */
-			main: { image: string; author?: string };
-			/** 落位后从下方滑入、叠在照片下缘的第二张图；image 留空不显示 */
-			overlay?: { image: string; author?: string };
-			intro?: {
-				/** 站点方向 */
-				direction: string;
-				/** 个人爱好 */
-				hobby: string;
-				/** 站点 bio */
-				bio: string;
-			};
+			main: HeroPhoto;
+			overlay?: HeroPhoto;
 		};
 		/** 左下角角色的想法气泡 */
 		dialogue?: HeroDialogueConfig;
-		/** 桌面照片态的玻璃雨珠与水花。 */
-		rain?: {
-			enabled?: boolean;
-			/** 雨量强度，0–1，默认 0.6（克制） */
-			intensity?: number;
-			/** 雨珠颜色（十六进制如 "#ffffff" 或 "r,g,b"）。留空则随主题自动取色（暗→白/亮→深灰） */
-			color?: string;
-		};
 	};
 	/** 桌面端首页揭示层与横向行记 */
 	homeBlinds: HomeBlindsConfig;

@@ -44,7 +44,10 @@ function cycleLength(promptLength: number): number {
  * 挂载循环剧场，返回清理函数。由 HomeDataLayer 的 boot 调用，
  * 与 bootHomeGuide 并列——一个模块只管一张卡的动效。
  */
-export function bootHomeIndexScene(root: HTMLElement): () => void {
+export function bootHomeIndexScene(
+	root: HTMLElement,
+	revealed: Promise<void>,
+): () => void {
 	const scene = root.querySelector<HTMLElement>("[data-index-scene]");
 	const text = scene?.querySelector<HTMLElement>("[data-scene-text]");
 	if (!scene || !text) return () => {};
@@ -121,7 +124,7 @@ export function bootHomeIndexScene(root: HTMLElement): () => void {
 		},
 		{ rootMargin: "0px" },
 	);
-	observer.observe(scene);
+	void revealed.then(() => observer?.observe(scene));
 
 	return () => {
 		observer?.disconnect();

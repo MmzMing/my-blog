@@ -41,22 +41,23 @@ export const homeConfig: HomeConfig = {
 				loosen: "/assets/doll-loosen.mp3",
 			},
 		},
-		// 拼合完成后的照片态：主图平面倾斜并左移，右侧三张介绍卡片错峰倒下；
-		// overlay 会在落位后从下方滑入叠在照片下缘，image 留空不显示；
-		// author 填了就在图片右上角显示作者小标牌，留空不显示
+		// 首幅同时用于拼图。每幅的两字题名、拼音、五枚圆印、下联随画面一同切换。
 		photo: {
 			main: {
 				image: "/assets/images/home/home.avif",
 				author: "by 冰冰坚老师",
+				title: "归舟",
+				pinyin: "Gui Zhou",
+				seals: "白鸟过长桥",
+				verse: "风把潮声送入城",
 			},
 			overlay: {
 				image: "/assets/images/home/home2.avif",
 				author: "by 冰冰坚老师",
-			},
-			intro: {
-				direction: "站点专研方向Java后端、前端、Agent和Python",
-				hobby: "站长也是一位养鱼人，有共同爱好大佬可以关注一下哦",
-				bio: "站点纯Vibe Coding，博文也是大多数由AI总结",
+				title: "听澜",
+				pinyin: "Ting Lan",
+				seals: "游鱼穿花影",
+				verse: "一窗春色落书笺",
 			},
 		},
 		// 左下角角色的想法气泡：首次出现自动冒第一句，之后点击角色逐句弹出，末句后从头循环
@@ -74,13 +75,6 @@ export const homeConfig: HomeConfig = {
 				"角落里藏着不少彩蛋，站点还热乎着，刚出锅的，小心烫爪喵。",
 				"感兴趣可以加 QQ 群喵，放心，傻爸爸不咬人的。",
 			],
-		},
-		// 桌面首屏照片态的玻璃雨珠与水花。
-		rain: {
-			enabled: true,
-			intensity: 0.6,
-			// 留空则随主题自动取色（暗色→白 / 浅色→深灰）；也可填 "#7fb0ff" 或 "127,176,255"
-			color: "#ffffff",
 		},
 	},
 

@@ -14,24 +14,23 @@ type SetupContext = {
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 769px)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-const BLIND_COUNT = 8;
-const BLIND_STAGGER_SHARE = 0.52;
 const REVEAL_CATCH_UP_DURATION = 1.02;
 const STAGE_MIN_DURATION = 0.14;
 /* 一次跨度再大也在这个时长内收尾，减速曲线前段本来就快，不必拖长 */
 const STAGE_MAX_DURATION = 0.62;
-/* 第一幕滚动区间（0～1 对应「遮罩揭开 → 图片交给横向画卷」）：
-   遮罩退场 → 正文逐词消失、技术栈飞入列表 →
+/* 第一幕滚动区间（0～1 对应「双扇展开 → 图片交给横向画卷」）：
+   双扇展开换幕 → 正文逐词消失、技术栈飞入列表 →
    图片从两半列表的缝隙里横向展开 → 纵向张开 → 扩张 → 收进画卷首幅取景框。
    每段占多少滚动由「这一段有多少动作」决定：正文、碎片这类连续运动给长，
    淡入淡出与交接给短，避免「滚半屏没动静、再滚一下连跳三拍」。 */
 /* 第一幕揭示占的屏数，需与 home-blinds.css 中 .home-blinds-scenes 的高度一致。
    段数拉长到六屏后正文逐词消失与飞入的滚动行程更宽裕，不会两下就滑完。 */
 const REVEAL_SCREENS = 6;
-const ENTRY_END = 0.06;
-/** 站点数据交接后的磨砂百叶揭示：横条从下往上错峰打开 */
-const GLASS_OPEN_START = 0.06;
-const GLASS_OPEN_END = 0.15;
+const FAN_END = 0.15;
+const FAN_BLEND_START = 0.39;
+const FAN_BEATS = 18.5;
+const FAN_OPEN_BEATS = 10;
+const FAN_HANDOFF = FAN_OPEN_BEATS / FAN_BEATS;
 const INTRO_START = 0.16;
 const INTRO_END = 0.52;
 const LINE_START = 0.545;
@@ -97,25 +96,56 @@ function progressBetween(value: number, start: number, end: number): number {
 	return clamp((value - start) / (end - start), 0, 1);
 }
 
-/** 让同一块遮罩在左边缘串起各横条，整层只需一个 clip-path。 */
-function renderShutter(element: HTMLElement, progress: number): void {
-	element.style.visibility = progress === 1 ? "hidden" : "visible";
-	if (progress === 0 || progress === 1) {
-		element.style.clipPath = "none";
-		return;
-	}
+/** 视频前十拍两根大骨各自展开，随后保持开角，整扇加速扫出画面。 */
+function setupFans({ root, gsap, signal }: SetupContext) {
+	const fans = selectRequired<HTMLElement>(root, "[data-home-fans]");
+	const pivots = Array.from(
+		fans.querySelectorAll<HTMLElement>("[data-fan-sweep]"),
+		(sweep) => ({
+			sweep,
+			leaf: selectRequired<SVGSVGElement>(sweep, "[data-fan-leaf]"),
+		}),
+	);
+	// 以竖直向上为 0°，按原片每两帧采样。远扇由 CSS 镜像，大小骨同轴反向运动。
+	const leading = gsap.utils.interpolate([
+		100, 82, 63.5, 42, 20, -2.5, -24, -43.5, -60, -70.4, -74,
+	]);
+	const trailing = gsap.utils.interpolate([
+		100, 96, 93, 89, 86, 83, 80.5, 78, 76, 74.5, 74,
+	]);
+	let lastProgress = Number.NaN;
+	signal.addEventListener(
+		"abort",
+		() => {
+			delete root.dataset.fanHold;
+			delete fans.dataset.moving;
+			for (const { sweep, leaf } of pivots) {
+				sweep.style.removeProperty("transform");
+				leaf.style.removeProperty("transform");
+			}
+		},
+		{ once: true },
+	);
 
-	const points = Array.from({ length: BLIND_COUNT }, (_, index) => {
-		const delay =
-			((BLIND_COUNT - 1 - index) / (BLIND_COUNT - 1)) * BLIND_STAGGER_SHARE;
-		const open = smoothstep(
-			clamp((progress - delay) / (1 - BLIND_STAGGER_SHARE), 0, 1),
-		);
-		const top = (index / BLIND_COUNT) * 100;
-		const bottom = ((index + 1 - open) / BLIND_COUNT) * 100;
-		return `0 ${top}%, 100% ${top}%, 100% ${bottom}%, 0 ${bottom}%`;
-	});
-	element.style.clipPath = `polygon(${points.join(", ")})`;
+	return (progress: number): void => {
+		if (lastProgress === progress) return;
+		lastProgress = progress;
+		const isMoving = progress > 0 && progress < 1;
+		root.toggleAttribute("data-fan-hold", progress < FAN_HANDOFF);
+		fans.toggleAttribute("data-moving", isMoving);
+		if (!isMoving) return;
+
+		// 前 10 拍开扇，后 8.5 拍沿原片的加速曲线扫出视口。
+		const beat = progress * FAN_BEATS;
+		const open = Math.min(1, beat / FAN_OPEN_BEATS);
+		const exit = 2.37 * Math.max(0, beat - FAN_OPEN_BEATS) ** 2;
+		const edge = leading(open);
+		const paper = trailing(open) - 74.5;
+		for (const { sweep, leaf } of pivots) {
+			sweep.style.transform = `rotate(${edge - exit}deg)`;
+			leaf.style.transform = `rotate(${paper - edge}deg)`;
+		}
+	};
 }
 
 function selectRequired<T extends Element>(
@@ -236,11 +266,7 @@ function setupScenes(
 		portal,
 		"[data-scenes-portal-image]",
 	);
-	const entryShutter = selectRequired<HTMLElement>(
-		stage,
-		"[data-blinds-entry-shutter]",
-	);
-	const glass = selectRequired<HTMLElement>(stage, "[data-reveal-glass]");
+	const renderFans = setupFans(context);
 	const backdrop = selectRequired<HTMLElement>(stage, "[data-blinds-backdrop]");
 	const paper = selectRequired<HTMLElement>(viewport, "[data-scenes-window]");
 	const track = selectRequired<HTMLElement>(paper, "[data-scenes-track]");
@@ -453,11 +479,6 @@ function setupScenes(
 	 * 技术栈随后缩成图片上下的两行，最后所有字朝图片掉落，图片收进画卷首幅。
 	 */
 	const renderBackdrop = (progress: number): void => {
-		const entry = progressBetween(progress, 0, ENTRY_END);
-		const opening = progressBetween(progress, GLASS_OPEN_START, GLASS_OPEN_END);
-		renderShutter(entryShutter, entry);
-		renderShutter(glass, opening);
-
 		const backdropOpacity =
 			1 - smoothstep(progressBetween(progress, EXIT_START, SETTLE_END));
 		backdrop.style.opacity = String(backdropOpacity);
@@ -661,12 +682,28 @@ function setupScenes(
 			(position >= PHOTO_HANDOFF || viewportTop === renderedViewportTop)
 		)
 			return;
+		const fan = progressBetween(position, 0, FAN_END);
+		renderFans(fan);
+		// 扇面下沿留有两块三角空隙，等双扇交叠再从空隙透出下一幕。
+		const opacity =
+			isInView && position < PHOTO_HANDOFF
+				? smoothstep(progressBetween(fan, FAN_BLEND_START, FAN_HANDOFF))
+				: 0;
+		// 交接期间正文静止，只在进场或重新测量时准备一次排版。
+		if (
+			opacity > 0 &&
+			(force ||
+				!wasInView ||
+				renderedProgress < FAN_END * FAN_BLEND_START ||
+				position > INTRO_START ||
+				renderedProgress > INTRO_START)
+		) {
+			renderBackdrop(position);
+		}
 		renderedProgress = position;
 		renderedViewportTop = viewportTop;
-		const showingBackdrop = isInView && position < PHOTO_HANDOFF;
-		stage.style.opacity = showingBackdrop ? "1" : "0";
-		stage.style.visibility = showingBackdrop ? "visible" : "hidden";
-		if (showingBackdrop) renderBackdrop(position);
+		stage.style.opacity = String(opacity);
+		stage.style.visibility = opacity > 0 ? "visible" : "hidden";
 		if (!isInView && !wasInView && !force) return;
 		wasInView = isInView;
 
@@ -728,7 +765,7 @@ function setupScenes(
 	measure();
 	const rootTrigger = ScrollTrigger.create({
 		id: "home-blinds-fixed-stage",
-		trigger: root,
+		trigger: section,
 		start: "top bottom",
 		end: "bottom top",
 		onUpdate: (self) => syncScroll(self),

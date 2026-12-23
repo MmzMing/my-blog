@@ -2,18 +2,18 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { HeroMosaicConfig } from "@/types/config";
 import { initHomeHeroDialogue } from "@/utils/home-hero-dialogue";
-import {
-	createHeroPhotoFramePaths,
-	getHeroPinEndDistance,
-} from "@/utils/home-hero-motion";
-import { initHomeHeroRain } from "@/utils/home-hero-rain";
+import { getHeroPinEndDistance } from "@/utils/home-hero-motion";
 import { lerp, smooth } from "@/utils/island-physics";
+import {
+	isPageLoaderVisible,
+	waitForPageLoaderHidden,
+} from "@/utils/page-loader-controller.js";
 import { requestScrollTriggerRefresh } from "@/utils/scroll-trigger-refresh";
 import { scrollConsumedBy } from "@/utils/scroll-utils";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const RAIN_ACTIVATE_TIME = 1.14;
+const ALBUM_INTERVAL = 5400;
 /**
  * elastic.out(0.8, 0.4) 走到 62% 时卡牌已经贴在背面（差值 0.15°），之后只剩 ±1° 的微弹，
  * 肉眼几乎看不出。只取到落点这一段：缓动取前 62%，时长同比从 1.3s 缩到 0.81s，
@@ -46,47 +46,13 @@ const COVER_HOVER_KEYFRAMES: Keyframe[] = [
 ];
 const DIALOGUE_REVEAL_TIME = 1.23;
 const DIALOGUE_REVEAL_DURATION = 0.11;
-const DIALOGUE_REVEAL_END_TIME =
-	DIALOGUE_REVEAL_TIME + DIALOGUE_REVEAL_DURATION;
-/** 问候气泡在角色升起一小截后冒出，仍落在 pin 结束的驻留段之前，解锁前一定看得到 */
 const GREETING_REVEAL_TIME = DIALOGUE_REVEAL_TIME + 0.03;
-const INTERACTION_HOLD_START = 1.46;
-/** 角色在照片左下角探出时的上浮距离（px） */
-const DIALOGUE_REVEAL_LIFT = 56;
-/** 角色从照片左下角滑到视口左下角的终点：驻留段开始前必须到位，才能交给 sticky */
-const DIALOGUE_SLIDE_END = INTERACTION_HOLD_START;
-/** 整图拼合完成（0.75 隐藏碎片）后，导引线与纯色底同时由中点铺开，铺满才开始放大整图 */
+const INTERACTION_HOLD_START = DIALOGUE_REVEAL_TIME + DIALOGUE_REVEAL_DURATION;
+/** 拼合后画面铺开，回纹沿着纸边展开。 */
 const GUIDE_REVEAL_TIME = 0.75;
 const GUIDE_REVEAL_DURATION = 0.16;
-/** 竖线比横线晚一拍铺开，像先拉横向参考线再拉竖向 */
-const GUIDE_VERTICAL_DELAY = 0.03;
-/** 导引线铺满后的照片落位段：整图上移居中并收成照片尺寸 */
-const PHOTO_SETTLE_TIME = GUIDE_REVEAL_TIME + GUIDE_REVEAL_DURATION;
-const PHOTO_SETTLE_DURATION = 0.2;
-/** 照片态的平面倾斜角度（参考落地照片的摆法，不做 3D 透视） */
-const PHOTO_ROTATION = -3;
-/** 叠加图自己的倾角：与照片反向一点，叠出「随手摆上去」的感觉 */
-const PHOTO_OVERLAY_ROTATION = 5;
-/** 叠加图滑入的起点：从照片盒底部再往下探半张图高 */
-const PHOTO_OVERLAY_SLIDE_IN = 0.55;
-/** 倾斜比平移多走的时长：转动贯穿整段平移、落位后再收一点，避免 3D 角度一把到位 */
-const PHOTO_ROTATION_TAIL = 0.25;
-/** 照片态尺寸相对虚线列宽 / 横线画幅高的比例，先撞到的约束生效 */
-const PHOTO_WIDTH_RATIO = 0.62;
-const PHOTO_HEIGHT_RATIO = 0.96;
-/** 照片描边：粗细与图片圆角（rem），与 .home-hero__photo-frame / mosaic-complete 对齐 */
-const PHOTO_FRAME_THICKNESS_REM = 0.5;
-const PHOTO_FRAME_RADIUS_REM = 0.75;
-/** 介绍面板与照片同批落位后淡入 */
-const INTRO_REVEAL_TIME = PHOTO_SETTLE_TIME + PHOTO_SETTLE_DURATION;
-/** 玩偶角点对齐用的微调：照片逆时针倾斜后真实左下角偏右偏下，玩偶再往左下挪一点 */
-const DIALOGUE_CORNER_SHIFT_X = -40;
-const DIALOGUE_CORNER_SHIFT_Y = 36;
-/** 与 .g-guide 的 stroke-dasharray 一致：一个划 14 + 一个空 12 */
-const GUIDE_DASH_PERIOD = 26;
-/** 竖线视差走的周期数：位移恒为整周期，交接处的虚线相位才不会错位 */
-const GUIDE_DASH_CYCLES = 2;
-const GUIDE_DASH_FLOW = GUIDE_DASH_PERIOD * GUIDE_DASH_CYCLES;
+const PHOTO_SETTLE_DURATION = 0.36;
+const INTRO_REVEAL_TIME = GUIDE_REVEAL_TIME + PHOTO_SETTLE_DURATION - 0.045;
 // 翻面后先留给文字一拍。横条成形、拉开、分行与归位分别占用独立的滚动距离。
 const STRIP_READY = 0.09;
 const STRIP_OPEN = 0.2;
@@ -105,16 +71,14 @@ const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
 	[ASSEMBLE_START, 0.34],
 	[ASSEMBLE_END, 0.58],
 	[GUIDE_REVEAL_TIME, 0.6],
-	// 导引线铺开 + 照片描边蔓延 + 竖线虚线流动
+	// 纸面开始显现
 	[0.91, 0.686],
-	// 整图上移收成照片并倾斜
+	// 整图铺满纸面
 	[1.11, 0.794],
-	// 三张票签倒下、叠加图滑入、作者标牌淡入
-	[1.23, 0.854],
-	// 角色从照片左下角探出
-	[1.34, 0.887],
-	// 角色滑到视口左下角：收尾主镜头，留足距离才滑得动
-	[1.46, 1],
+	// 题字与署名出现
+	[DIALOGUE_REVEAL_TIME, 0.854],
+	// 玩偶在左下角原位淡入，随后保留交互驻留。
+	[INTERACTION_HOLD_START, 1],
 ];
 let initialReloadHandled = false;
 
@@ -156,11 +120,6 @@ function resetHeroScrollOnReload() {
 
 type HeroRuntimeConfig = {
 	mosaic: Omit<HeroMosaicConfig, "seed">;
-	rain: {
-		enabled?: boolean;
-		intensity?: number;
-		color?: string;
-	};
 };
 
 function parseRuntimeConfig(hero: HTMLElement): HeroRuntimeConfig | null {
@@ -182,6 +141,9 @@ function keepCoverTextEntrance(cover: HTMLElement): () => void {
 		)
 			continue;
 
+		// 加载页还在时 CSS 停在首帧，固定布局搬动节点后仍由 CSS 接续。
+		if (source.playState === "paused") return () => {};
+
 		const animation = new Animation(
 			new KeyframeEffect(source.effect),
 			document.timeline,
@@ -194,6 +156,72 @@ function keepCoverTextEntrance(cover: HTMLElement): () => void {
 	return () => {
 		for (const animation of animations) animation.cancel();
 		delete cover.dataset.coverTextStarted;
+	};
+}
+
+/** 拼合与退回只用第一幅，轮播从落位开始，离开首屏后停止计时。 */
+function setupAlbum(hero: HTMLElement, signal: AbortSignal, reduced: boolean) {
+	const poems = hero.querySelectorAll<HTMLElement>("[data-hero-poem]");
+	const alternate = hero.querySelector<HTMLImageElement>(
+		"[data-hero-alternate]",
+	);
+	// 两张照片共用画框，原生 lazy 会把第二幅也当成首屏资源。
+	if (alternate && !reduced) {
+		void waitForPageLoaderHidden({ signal }).then(() => {
+			if (signal.aborted || !alternate.dataset.src) return;
+			alternate.src = alternate.dataset.src;
+			delete alternate.dataset.src;
+		});
+	}
+	let current = 0;
+	let isReady = false;
+	let isVisible = false;
+	let timer = 0;
+
+	const schedule = (): void => {
+		window.clearTimeout(timer);
+		if (!isReady || !isVisible || reduced || document.hidden || !alternate)
+			return;
+		timer = window.setTimeout(() => select(1 - current), ALBUM_INTERVAL);
+	};
+	const select = (index: number): void => {
+		if (index !== 0 && !alternate?.naturalWidth) {
+			schedule();
+			return;
+		}
+		current = index;
+		hero.dataset.plate = String(index);
+		poems.forEach((poem, i) => {
+			poem.toggleAttribute("data-current", i === index);
+		});
+		schedule();
+	};
+
+	const observer = new IntersectionObserver(([entry]) => {
+		isVisible = entry.isIntersecting;
+		schedule();
+	});
+	observer.observe(hero);
+	document.addEventListener("visibilitychange", schedule, { signal });
+	signal.addEventListener(
+		"abort",
+		() => {
+			isReady = false;
+			observer.disconnect();
+			window.clearTimeout(timer);
+			delete hero.dataset.albumReady;
+			delete hero.dataset.plate;
+		},
+		{ once: true },
+	);
+
+	select(0);
+	return (ready: boolean): void => {
+		if (isReady === ready) return;
+		isReady = ready;
+		hero.toggleAttribute("data-album-ready", ready);
+		if (ready) schedule();
+		else select(0);
 	};
 }
 
@@ -218,39 +246,25 @@ export function mountHomeHero(): () => void {
 		"[data-dialogue-anchor]",
 	);
 	const dialogue = initHomeHeroDialogue(dialogueRoot);
-	const rain = initHomeHeroRain(hero, config.rain);
 	const reducedMotionQuery = window.matchMedia(
 		"(prefers-reduced-motion: reduce)",
 	);
 	const mosaic = hero.querySelector<HTMLElement>("[data-hero-mosaic]");
-	const mosaicTarget = hero.querySelector<HTMLElement>(
-		"[data-hero-mosaic-target]",
-	);
 	const mosaicComplete = hero.querySelector<HTMLElement>(
 		"[data-hero-mosaic-complete]",
 	);
 	const mosaicGrid = hero.querySelector<HTMLElement>("[data-hero-mosaic-grid]");
 	const mosaicImage = mosaicComplete?.querySelector("img");
 	const backdrop = hero.querySelector<HTMLElement>(".home-hero__backdrop");
-	const guideRows = hero.querySelector<SVGSVGElement>(".home-guide__guide--h");
-	const guideColumns = hero.querySelector<SVGSVGElement>(
-		".home-guide__guide--v",
+	const guides = hero.querySelector<HTMLElement>(".home-guide__guides");
+	const album = hero.querySelector<HTMLElement>("[data-hero-album]");
+	const credit = hero.querySelector<HTMLElement>("[data-hero-credit]");
+	const setAlbumReady = setupAlbum(
+		hero,
+		abortController.signal,
+		reducedMotionQuery.matches,
 	);
-	const guideColumnLines = Array.from(
-		guideColumns?.querySelectorAll<SVGLineElement>("line") ?? [],
-	);
-	const introCards = Array.from(
-		hero.querySelectorAll<HTMLElement>(".home-hero__intro-card"),
-	);
-	const photoOverlay = hero.querySelector<HTMLElement>(
-		"[data-hero-photo-overlay]",
-	);
-	const photoAuthor = hero.querySelector<HTMLElement>(
-		"[data-hero-photo-author]",
-	);
-	const photoFramePaths = Array.from(
-		hero.querySelectorAll<SVGPathElement>("[data-hero-photo-frame] path"),
-	);
+	const paper = hero.querySelector<HTMLElement>("[data-hero-paper]");
 	const cover = hero.querySelector<HTMLElement>("[data-hero-cover]");
 	const stopCoverTextEntrance =
 		cover && !reducedMotionQuery.matches ? keepCoverTextEntrance(cover) : null;
@@ -299,38 +313,14 @@ export function mountHomeHero(): () => void {
 		heroHeight: 0,
 		width: 1,
 		height: 1,
-		photoW: 1,
-		photoH: 1,
-		guideW: 1,
-		x: 0,
-		y: 0,
 		scale: 1,
+		x: 0,
 	};
-
-	/**
-	 * 雨的激活条件原本只有下界（时间线过了 RAIN_ACTIVATE_TIME 就一直为真），
-	 * 于是滚过首屏之后 canvas 的 rAF 仍在每帧整屏清屏重绘，白白和下方的
-	 * 影像层抢主线程。这里补一个视口闸门：hero 离开视口即停，回来再恢复。
-	 */
-	let heroInView = true;
-	let rainWanted = false;
-	const syncRain = () => {
-		rain.setActive(rainWanted && heroInView && !reducedMotionQuery.matches);
-	};
-	const heroVisibility = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) heroInView = entry.isIntersecting;
-			syncRain();
-		},
-		// 留一点提前量，滚回首屏时雨已经在跑，不会看到空档
-		{ rootMargin: "15% 0px" },
-	);
-	heroVisibility.observe(hero);
 
 	const updateSceneState = (progress: number) => {
 		if (disposed) return;
 		const timelineTime = progress * (timeline?.duration() ?? 1);
-		const rainActive = timelineTime >= RAIN_ACTIVATE_TIME;
+		setAlbumReady(timelineTime >= INTRO_REVEAL_TIME);
 		const dialogueVisible = timelineTime >= DIALOGUE_REVEAL_TIME;
 		const greetingWanted = timelineTime >= GREETING_REVEAL_TIME;
 		// 先摘掉问候再同步角色可见性：快速滚动时两个阈值会在同一帧一起跨过，
@@ -338,102 +328,38 @@ export function mountHomeHero(): () => void {
 		if (!greetingWanted) dialogue.setGreetingVisible(false);
 		dialogue.setSceneVisible(dialogueVisible);
 		if (greetingWanted) dialogue.setGreetingVisible(true);
-		rainWanted = rainActive;
-		syncRain();
 	};
 
 	// computed width / height 不受 transform 影响且保留小数；只在挂载和 refresh 时读布局。
 	const measureMosaic = (): boolean => {
-		if (!mosaic || !mosaicTarget) return false;
+		if (!mosaic) return false;
 		const style = getComputedStyle(mosaic);
-		const frameStyle = getComputedStyle(mosaicTarget);
 		const heroWidth = hero.clientWidth;
 		const heroHeight = hero.clientHeight;
 		const width = Math.max(1, Number.parseFloat(style.width));
 		const height = Math.max(1, Number.parseFloat(style.height));
-		const bandHeight = Math.max(1, Number.parseFloat(frameStyle.height));
-		const guideWidth = guideColumns
-			? Number.parseFloat(getComputedStyle(guideColumns).width)
-			: Number.NaN;
-		// 按整组照片占用的高度缩放，叠图伸出的部分和倾角都必须留在画幅内。
-		const stackBottom = Math.max(
-			height,
-			photoOverlay
-				? photoOverlay.offsetTop + photoOverlay.offsetHeight
-				: height,
+		// 主图上下各有约 13% 的内嵌黑边，取景高度与减弱动效下的静态裁切共用。
+		const printHeight = Number(style.getPropertyValue("--hero-print-height"));
+		const scale = Math.max(
+			heroWidth / width,
+			(heroHeight * printHeight) / height,
 		);
-		const rotationPadding =
-			width * Math.abs(Math.sin((PHOTO_ROTATION * Math.PI) / 180)) +
-			(photoOverlay?.offsetWidth ?? 0) *
-				Math.abs(Math.sin((PHOTO_OVERLAY_ROTATION * Math.PI) / 180));
-		const guideW = Number.isFinite(guideWidth) ? guideWidth : heroWidth;
-		const columnWidth = Number.isFinite(guideWidth)
-			? guideWidth * PHOTO_WIDTH_RATIO
-			: width;
-		const scale = Math.min(
-			1,
-			columnWidth / width,
-			(bandHeight * PHOTO_HEIGHT_RATIO) / (stackBottom + rotationPadding),
-		);
-		const photoW = width * scale;
-		// 画框改为上下留白均分后，位置以布局偏移为准（transform 不参与），
-		// 照片态的纵向落点仍按画框中心对齐舞台中心
-		const center = mosaic.offsetTop + height / 2;
-		const y = heroHeight / 2 - center - ((stackBottom - height) * scale) / 2;
-		const x = (photoW - guideW) / 2;
-		// 照片实际宽度回写成 CSS 变量，介绍面板靠它贴到照片右侧
-		hero.style.setProperty("--home-hero-photo-w", `${Math.round(photoW)}px`);
 		const hasChanged =
 			heroWidth !== mosaicGeometry.heroWidth ||
 			heroHeight !== mosaicGeometry.heroHeight ||
 			width !== mosaicGeometry.width ||
 			height !== mosaicGeometry.height ||
-			x !== mosaicGeometry.x ||
-			y !== mosaicGeometry.y ||
 			scale !== mosaicGeometry.scale;
 		Object.assign(mosaicGeometry, {
 			heroWidth,
 			heroHeight,
 			width,
 			height,
-			photoW,
-			photoH: height * scale,
-			guideW,
-			x,
-			y,
 			scale,
+			// 画面中心略向右取景，窄屏也能看到撑伞的人。
+			x: (heroWidth - width * scale) * 0.06,
 		});
 		return hasChanged;
-	};
-
-	// 照片左下角相对「视口左下角静止位」的偏移：角色先在这里探出，
-	// 再随滚动滑回 (0, 0)，之后由 sticky 带进第二层。
-	// 照片左缘停在左虚线上，角点再按 SHIFT 往左下挪，贴住倾斜后的真实角落
-	const getDialoguePhotoOffset = () => ({
-		x:
-			(mosaicGeometry.heroWidth - mosaicGeometry.guideW) / 2 +
-			DIALOGUE_CORNER_SHIFT_X,
-		y:
-			-Math.max(0, (mosaicGeometry.heroHeight - mosaicGeometry.photoH) / 2) +
-			DIALOGUE_CORNER_SHIFT_Y,
-	});
-
-	// 照片描边是 8 条从四角出发到边中点的笔画，d 按拼合框实测尺寸生成；
-	// 减弱动效路径不会调用这里，SVG 保持无 d、不渲染
-	const updatePhotoFrame = () => {
-		if (!mosaic || photoFramePaths.length === 0) return;
-		const rem =
-			Number.parseFloat(getComputedStyle(document.documentElement).fontSize) ||
-			16;
-		const paths = createHeroPhotoFramePaths(
-			mosaic.offsetWidth,
-			mosaic.offsetHeight,
-			PHOTO_FRAME_THICKNESS_REM * rem,
-			PHOTO_FRAME_RADIUS_REM * rem,
-		);
-		photoFramePaths.forEach((path, index) => {
-			path.setAttribute("d", paths[index] ?? "");
-		});
 	};
 
 	// 路径和图片共用画框坐标，每帧只写一个 SVG path，避免逐片读取变换后的 DOM。
@@ -611,7 +537,6 @@ export function mountHomeHero(): () => void {
 
 	const refreshMosaicGeometry = () => {
 		if (!timeline || !measureMosaic()) return;
-		updatePhotoFrame();
 		const progress = timeline.totalProgress();
 		timeline.totalProgress(0, true);
 		lastTileTime = -1;
@@ -623,26 +548,11 @@ export function mountHomeHero(): () => void {
 		if (!mosaic || !mosaicComplete || !mosaicGrid || tiles.length === 0) return;
 
 		measureMosaic();
-		updatePhotoFrame();
-		gsap.set(mosaic, {
-			x: 0,
-			y: 0,
-			scale: 1,
-			rotation: 0,
-		});
+		gsap.set(mosaic, { scale: 1 });
 		gsap.set(mosaicComplete, { autoAlpha: 0 });
 		// 先记录 CSS 的 display，卸载时才能清掉延迟 fromTo 留下的内联起点。
 		// 句子与碎片整层先藏起来，卡片翻过来后再接手。
 		gsap.set(mosaicGrid, { display: "block", autoAlpha: 0 });
-		if (dialogueAnchor) {
-			const corner = getDialoguePhotoOffset();
-			gsap.set(dialogueAnchor, {
-				autoAlpha: 0,
-				x: corner.x,
-				y: corner.y,
-				yPercent: 0,
-			});
-		}
 		timeline = gsap.timeline({
 			defaults: { ease: "none" },
 			paused: true,
@@ -672,171 +582,72 @@ export function mountHomeHero(): () => void {
 		);
 
 		if (dialogueAnchor) {
-			// 角色先在照片左下角探出，再随滚动滑到视口左下角，
-			// 之后由 sticky 带着一路停到第二层左下角
 			timeline.fromTo(
 				dialogueAnchor,
-				{
-					autoAlpha: 0,
-					x: () => getDialoguePhotoOffset().x,
-					y: () => getDialoguePhotoOffset().y + DIALOGUE_REVEAL_LIFT,
-				},
+				{ autoAlpha: 0 },
 				{
 					autoAlpha: 1,
-					x: () => getDialoguePhotoOffset().x,
-					y: () => getDialoguePhotoOffset().y,
 					duration: DIALOGUE_REVEAL_DURATION,
 					ease: "power3.out",
 				},
 				DIALOGUE_REVEAL_TIME,
 			);
-			timeline.fromTo(
-				dialogueAnchor,
-				{
-					x: () => getDialoguePhotoOffset().x,
-					y: () => getDialoguePhotoOffset().y,
-				},
-				{
-					x: 0,
-					y: 0,
-					duration: Math.max(
-						0.001,
-						DIALOGUE_SLIDE_END - DIALOGUE_REVEAL_END_TIME,
-					),
-					ease: "power1.inOut",
-				},
-				DIALOGUE_REVEAL_END_TIME,
-			);
 		}
 
-		// 导引线铺满后整图不再铺满画幅：上移居中并左移到左虚线处、收成照片尺寸；
-		// 立体阴影由 CSS 落在整图上，右腾出的列给介绍面板
+		// 拼图与首幅共用一层，反向滚动时同样能严丝合缝地回到原位。
 		timeline.fromTo(
 			mosaic,
-			{ x: 0, y: 0, scale: 1 },
+			{ scale: 1, x: 0 },
 			{
-				x: () => mosaicGeometry.x,
-				y: () => mosaicGeometry.y,
 				scale: () => mosaicGeometry.scale,
+				x: () => mosaicGeometry.x,
 				duration: PHOTO_SETTLE_DURATION,
-				ease: "power3.inOut",
+				ease: "power2.inOut",
 			},
-			PHOTO_SETTLE_TIME,
+			GUIDE_REVEAL_TIME,
 		);
-		// 倾斜与平移同帧起步、但走得更长：平移全程都在转，落位后再收一段才停，
-		// 角度不会在平移起点一把到位
-		timeline.fromTo(
-			mosaic,
-			{ rotation: 0 },
-			{
-				rotation: PHOTO_ROTATION,
-				duration: PHOTO_SETTLE_DURATION + PHOTO_ROTATION_TAIL,
-				ease: "power1.inOut",
-			},
-			PHOTO_SETTLE_TIME,
-		);
-		if (photoFramePaths.length) {
-			// 拼合一完成（碎片隐藏、导引线同段铺开时）边框就从四角沿四边向中点蔓延，
-			// 不等照片落位；描边在拼合框内，之后跟着照片一起左移倾斜。
-			// 1000 与 pathLength 对齐：px 补间会被取整，用 1 会退化成 1/0 跳变
+		if (paper) {
 			timeline.fromTo(
-				photoFramePaths,
-				{ strokeDashoffset: 1000 },
-				{
-					strokeDashoffset: 0,
-					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME,
-			);
-		}
-		if (introCards.length) {
-			// 三张介绍卡初始绕右下角竖立，照片落位后顶部往左倒下归位、错峰分层
-			timeline.fromTo(
-				introCards,
-				{ autoAlpha: 0, rotate: 90 },
-				{
-					autoAlpha: 1,
-					rotate: 0,
-					duration: 0.16,
-					ease: "power2.out",
-					stagger: 0.05,
-				},
-				INTRO_REVEAL_TIME,
-			);
-		}
-		if (photoAuthor) {
-			// 主图作者标牌随介绍卡同拍淡入，此时照片已缩到落位比例
-			timeline.fromTo(
-				photoAuthor,
-				{ autoAlpha: 0 },
-				{ autoAlpha: 1, duration: 0.1, ease: "power1.out" },
-				INTRO_REVEAL_TIME,
-			);
-		}
-		if (photoOverlay) {
-			// 叠加图与介绍卡同拍：从照片下缘外滑入、带自己的倾角叠上去。
-			// 它在拼合框内，会跟着照片一起缩放平移，像随手压在上面的第二张
-			timeline.fromTo(
-				photoOverlay,
-				{
-					autoAlpha: 0,
-					y: () => mosaicGeometry.height * PHOTO_OVERLAY_SLIDE_IN,
-					rotation: 0,
-				},
-				{
-					autoAlpha: 1,
-					y: 0,
-					rotation: PHOTO_OVERLAY_ROTATION,
-					duration: 0.16,
-					ease: "power3.out",
-				},
-				INTRO_REVEAL_TIME,
-			);
-		}
-		if (backdrop && guideRows && guideColumns) {
-			// 纯色底淡入遮掉缝线，与导引线由中点铺开同一段进行
-			timeline.fromTo(
-				backdrop,
+				paper,
 				{ opacity: 0 },
+				{ opacity: 1, duration: PHOTO_SETTLE_DURATION, ease: "power1.in" },
+				GUIDE_REVEAL_TIME,
+			);
+		}
+		if (backdrop && guides) {
+			timeline.fromTo(
+				[backdrop, guides],
+				{ opacity: 0 },
+				{ opacity: 1, duration: GUIDE_REVEAL_DURATION, ease: "power2.out" },
+				GUIDE_REVEAL_TIME,
+			);
+			timeline.fromTo(
+				guides,
+				{ "--corner-draw": 0 },
 				{
-					opacity: 1,
+					"--corner-draw": 1,
 					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
+					ease: "power1.inOut",
 				},
 				GUIDE_REVEAL_TIME,
 			);
 			timeline.fromTo(
-				guideRows,
-				{ clipPath: "inset(-5px 50% -5px 50%)" },
+				guides,
+				{ "--rule-growth": 0 },
 				{
-					clipPath: "inset(-5px 0% -5px 0%)",
-					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
+					"--rule-growth": 1,
+					duration: PHOTO_SETTLE_DURATION,
+					ease: "power2.out",
 				},
 				GUIDE_REVEAL_TIME,
 			);
+		}
+		if (album && credit) {
 			timeline.fromTo(
-				guideColumns,
-				{ clipPath: "inset(50% -5px 50% -5px)" },
-				{
-					clipPath: "inset(0% -5px 0% -5px)",
-					duration: GUIDE_REVEAL_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME + GUIDE_VERTICAL_DELAY,
-			);
-			// 竖线视差：只让虚线整体往下流，线两端不动、且只走整数个周期，
-			// 既保住与第二层竖线在交接处的相位，也不会看着像线被拉断
-			timeline.fromTo(
-				guideColumnLines,
-				{ strokeDashoffset: 13 },
-				{
-					strokeDashoffset: 13 + GUIDE_DASH_FLOW,
-					duration: GUIDE_REVEAL_DURATION + PHOTO_SETTLE_DURATION,
-					ease: "power2.inOut",
-				},
-				GUIDE_REVEAL_TIME,
+				[album, credit],
+				{ autoAlpha: 0 },
+				{ autoAlpha: 1, duration: 0.045, ease: "power2.out" },
+				INTRO_REVEAL_TIME,
 			);
 		}
 
@@ -1164,19 +975,21 @@ export function mountHomeHero(): () => void {
 	};
 
 	animationContext.add(() => {
-		if (reducedMotionQuery.matches) {
-			dialogue.setSceneVisible(true);
-			dialogue.setGreetingVisible(true);
-		} else {
-			// 主图与碎片使用同一张 AVIF。封面停留时提前解码，避免第一次揭开横条时阻塞绘制。
+		// 直出由加载页等主图解码，站内返回或无加载页时在翻牌前预解码。
+		if (!isPageLoaderVisible() && !reducedMotionQuery.matches) {
 			void mosaicImage?.decode().catch(() => {
 				// 离开页面会取消解码，预解码失败时仍由浏览器按正常加载流程绘制。
 			});
+		}
+		if (reducedMotionQuery.matches) {
+			setAlbumReady(true);
+			dialogue.setSceneVisible(true);
+			dialogue.setGreetingVisible(true);
+		} else {
 			buildTimeline();
 			// 慢速图片先建立 pin，图片撑出自然高度后再统一刷新几何。
-			for (const image of [mosaicImage, photoOverlay?.querySelector("img")]) {
-				if (!image || image.complete) continue;
-				image.addEventListener(
+			if (mosaicImage && !mosaicImage.complete) {
+				mosaicImage.addEventListener(
 					"load",
 					() => requestScrollTriggerRefresh(ScrollTrigger),
 					{ once: true, signal: abortController.signal },
@@ -1207,8 +1020,6 @@ export function mountHomeHero(): () => void {
 		if (disposed) return;
 		disposed = true;
 		if (reloadResetFrame) cancelAnimationFrame(reloadResetFrame);
-		heroVisibility.disconnect();
-		rain.destroy();
 		dialogue.destroy();
 		coverCleanup?.();
 		coverCleanup = null;

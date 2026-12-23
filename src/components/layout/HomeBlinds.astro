@@ -1,4 +1,5 @@
 ---
+import HomeBlindsFan from "@components/layout/HomeBlindsFan.astro";
 import HomeBlindsIntro from "@components/layout/HomeBlindsIntro.astro";
 import HomeBlindsScene from "@components/layout/HomeBlindsScene.astro";
 import { homeConfig } from "@/config";
@@ -62,13 +63,9 @@ const flock = Array.from({ length: 17 }, (_, i) => i + 1);
 			intro={config.reveal.intro}
 			timeline={config.reveal.timeline}
 		/>
-
-		<!-- 与页面同色的百叶：盖住第一幕，横条从下往上错峰揭开，保留站点数据交接的百叶揭示。 -->
-		<div class="home-blinds__reveal-glass" data-reveal-glass></div>
-
-		<!-- 导览底色分成横条，滚动时从下往上错峰露出第一幕。 -->
-		<div class="home-blinds__entry-shutter" data-blinds-entry-shutter></div>
 	</div>
+
+	<HomeBlindsFan />
 
 	<section
 		class="home-blinds-scenes"

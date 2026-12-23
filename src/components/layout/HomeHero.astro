@@ -20,18 +20,10 @@ const mosaicLine = i18n(I18nKey.homeMosaicLine);
 const { rows, columns, seed, ...mosaicMotion } = hero.mosaic;
 const runtimeConfig = {
 	mosaic: { rows, columns, ...mosaicMotion },
-	rain: {
-		enabled: hero.rain?.enabled ?? true,
-		intensity: hero.rain?.intensity ?? 0.6,
-		color: hero.rain?.color ?? "",
-	},
 };
 
-// 照片左移后腾出的右侧列放介绍票签：方向 / 爱好 / bio 各一张
-const intro = hero.photo.intro;
-const introCards = intro
-	? [intro.direction, intro.hobby, intro.bio].filter((text) => text.length > 0)
-	: [];
+const { main, overlay } = hero.photo;
+const photos = overlay?.image ? [main, overlay] : [main];
 ---
 
 <section
@@ -76,8 +68,7 @@ const introCards = intro
 		image={hero.photo.main.image}
 		config={{ rows, columns, seed }}
 		line={mosaicLine}
-		mainAuthor={hero.photo.main.author ?? ""}
-		overlay={hero.photo.overlay}
+		overlay={overlay?.image}
 	/>
 
 	<!-- 卡面把同一组文字印在各张卡上，读屏只读这里的标题和职业 -->
@@ -96,40 +87,29 @@ const introCards = intro
 		puzzleViewBox={puzzle.viewBox}
 	/>
 
-	{
-		introCards.length > 0 && (
-			<div class="home-hero__intro">
-				<!-- 序号大字的裁切形状：内框纸面路径按 640×112 归一化，三张票签共用 -->
-				<svg class="home-hero__intro-defs" aria-hidden="true" focusable="false">
-					<defs>
-						<clipPath id="home-hero-intro-paper" clipPathUnits="objectBoundingBox">
-							<path d="M0.0516 0.0893H0.9484Q0.9547 0.2589 0.9844 0.2857V0.7143Q0.9547 0.7411 0.9484 0.9107H0.0516Q0.0453 0.7411 0.0156 0.7143V0.2857Q0.0453 0.2589 0.0516 0.0893Z" />
-						</clipPath>
-					</defs>
-				</svg>
-				{introCards.map((text, index) => (
-					<div class="home-hero__intro-card">
-						<svg
-							class="home-hero__intro-frame"
-							viewBox="0 0 640 112"
-							preserveAspectRatio="none"
-							aria-hidden="true"
-							focusable="false"
-						>
-							<path class="home-hero__intro-outline" d="M26 3H614Q614 25 637 25V87Q614 87 614 109H26Q26 87 3 87V25Q26 25 26 3Z" />
-							<path class="home-hero__intro-paper" d="M33 10H607Q611 29 630 32V80Q611 83 607 102H33Q29 83 10 80V32Q29 29 33 10Z" />
-						</svg>
-						<span class="home-hero__intro-index" aria-hidden="true">
-							{["壹", "贰", "叁"][index]}
-						</span>
-						<p class="home-hero__intro-text">{text}</p>
+	<div class="home-hero__album" data-hero-album>
+		<div class="home-hero__poems">
+			{photos.map((photo) => (
+				<div class="home-hero__poem" data-hero-poem>
+					<p class="home-hero__title">
+						{Array.from(photo.title, (letter) => <span>{letter}</span>)}
+					</p>
+					<div class="home-hero__verse">
+						<span class="home-hero__pinyin" aria-hidden="true">{photo.pinyin}</span>
+						<p class="home-hero__seals">
+							{Array.from(photo.seals, (letter, index) => (
+								<span style={`--seal-index: ${index}`}>{letter}</span>
+							))}
+						</p>
+						<p class="home-hero__line">{photo.verse}</p>
 					</div>
-				))}
-			</div>
-		)
-	}
-
-	<canvas class="home-hero__rain" data-hero-rain aria-hidden="true"></canvas>
+				</div>
+			))}
+		</div>
+	</div>
+	<div class="home-hero__credit" data-hero-credit>
+		{photos.map((photo) => <span>{photo.author}</span>)}
+	</div>
 </section>
 
 <script>

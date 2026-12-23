@@ -299,6 +299,7 @@ const statBoxes: {
 	<HomeGuideFrame />
 	<h2 class="home-data-layer__sr-heading" id="home-guide-heading">{i18n(I18nKey.mapGuide)}</h2>
 	<div class="home-guide">
+		<HomeGuideFrame inner />
 		{guideCards.map((card, index) => (
 			<article
 				class="guide-card"
@@ -648,13 +649,16 @@ const statBoxes: {
 		cleanupHomeDataLayer();
 		const layer = document.getElementById("home-data-layer");
 		if (!layer) return;
-		// 加载页还盖着时就开始描线等于白播；该函数自带 10s 上限，不会永久挂住
-		await waitForPageLoaderHidden();
-		if (!layer.isConnected) return;
+		const controller = new AbortController();
+		cleanups.push(() => controller.abort());
+		// 提前排好卡片和剧场，等遮罩退完才观察入场，避免在遮罩后播放。
+		const revealed = waitForPageLoaderHidden({ signal: controller.signal });
+		cleanups.push(bootHomeGuide(layer, revealed));
+		cleanups.push(bootHomeIndexScene(layer, revealed));
+		await revealed;
+		if (controller.signal.aborted || !layer.isConnected) return;
 		// 访客统计是外部请求，不参与首屏加载判定，等加载页退场后再发
 		initVisitStats(layer);
-		cleanups.push(bootHomeGuide(layer));
-		cleanups.push(bootHomeIndexScene(layer));
 	}
 
 	// 容器替换前清理（bindHomeLayer 内部挂的是 astro:before-swap）：

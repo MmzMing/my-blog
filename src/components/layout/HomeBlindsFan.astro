@@ -1,0 +1,109 @@
+---
+/** 两把扇子共用一张画稿。以原片全开时的近扇为坐标，扇钉在 (635, 996)。 */
+---
+
+<div class="home-fans" data-home-fans aria-hidden="true">
+	<svg width="0" height="0">
+		<defs>
+			<linearGradient id="fan-sun" x2="0" y2="1">
+				<stop stop-color="var(--fan-sun-red)" />
+				<stop offset=".36" stop-color="var(--fan-sun-coral)" />
+				<stop offset=".85" stop-color="var(--fan-sun-orange)" />
+			</linearGradient>
+			<linearGradient id="fan-haze" x2="0" y2="1">
+				<stop stop-color="var(--fan-mist)" />
+				<stop offset=".4" stop-color="var(--fan-mist)" stop-opacity=".73" />
+				<stop offset="1" stop-color="var(--fan-mist)" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="fan-clouds" x2="0" y2="1">
+				<stop stop-color="var(--fan-cloud)" />
+				<stop offset="1" stop-color="var(--fan-cloud-shadow)" />
+			</linearGradient>
+			<linearGradient id="fan-ink" gradientUnits="userSpaceOnUse" x2="0" y1="580" y2="821">
+				<stop stop-color="var(--fan-rock)" />
+				<stop offset=".4" stop-color="var(--fan-rock)" />
+				<stop offset=".87" stop-color="var(--fan-cloud-shadow)" stop-opacity=".3" />
+				<stop offset="1" stop-color="var(--fan-cloud-shadow)" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="fan-rim" gradientUnits="userSpaceOnUse" x2="0" y1="660" y2="790">
+				<stop stop-color="var(--fan-line)" />
+				<stop offset="1" stop-color="var(--fan-line)" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="fan-foot" x2="0" y2="1">
+				<stop stop-color="var(--fan-rock)" />
+				<stop offset=".48" stop-color="var(--fan-rock)" />
+				<stop offset="1" stop-color="var(--fan-cloud)" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="fan-silk" gradientUnits="userSpaceOnUse" x2="0" y1="714" y2="971">
+				<stop stop-color="var(--fan-sky)" />
+				<stop offset=".49" stop-color="var(--fan-sky)" stop-opacity=".83" />
+				<stop offset="1" stop-color="var(--fan-sky)" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="fan-lacquer" x2="0" y2="1">
+				<stop stop-color="var(--fan-guard-fill)" />
+				<stop offset=".61" stop-color="var(--fan-guard-fill)" />
+				<stop offset=".86" stop-color="var(--fan-guard-edge)" />
+			</linearGradient>
+			<g id="fan-guard" stroke="var(--fan-outline)" stroke-linejoin="round">
+				<path fill="var(--fan-guard-edge)" stroke-width="6" d="M-10 11-12-97-17-121-31-586Q-32-611 0-614Q30-612 31-586L17-121 12-97 10 11Z" />
+				<path fill="url(#fan-lacquer)" stroke-width="4" d="M0-78-10-113-23-583Q-24-605 0-605Q23-605 23-583L10-113Z" />
+				<path fill="none" stroke="var(--fan-guard-shine)" opacity=".5" stroke-width="2" d="M-10-158-21-581Q-22-602 0-602" />
+			</g>
+			<!-- 天光、日轮和雁群 -->
+			<clipPath id="fan-paper">
+				<path d="M635 996L-35 810V326H1305V810Z" />
+			</clipPath>
+			<g id="fan-landscape">
+				<g clip-path="url(#fan-paper)">
+					<path fill="url(#fan-silk)" d="M17 827C66 554 324 367 632 367S1194 547 1254 828L635 996Z" />
+					<path fill="url(#fan-haze)" d="M183 633Q225 551 283 517Q292 503 270 515Q203 548 131 704C207 588 355 480 410 512Q425 523 408 538Q512 504 582 478C600 447 489 486 495 462C498 442 542 436 529 413Q511 374 629 375C721 375 789 411 776 422C766 429 717 422 702 450Q693 466 744 497C812 531 789 624 650 678L337 696Z" />
+					<path fill="var(--fan-mist)" d="M331 441Q364 417 438 389Q462 381 450 399L507 402Q537 406 486 420Q389 445 331 441M995 482Q1105 556 1158 686Q1088 578 1015 543Q989 520 1028 533Z" />
+					<ellipse cx="666" cy="502" rx="59" ry="54" fill="url(#fan-sun)" stroke="var(--fan-line)" stroke-width="4" />
+					<path fill="var(--fan-line)" d="M462 513Q476 510 497 512L484 516Q495 521 501 538L480 522L480 534L473 530ZM731 496Q732 483 743 474L742 486L759 474L752 486L763 484L755 492L744 494L755 500ZM830 461L853 455Q851 471 882 475L867 476L877 486L858 476L848 476L853 487L844 483Z" />
+
+					<!-- 远山的描边在山脚隐入雾里。 -->
+					<g fill="url(#fan-ink)" stroke="url(#fan-rim)" stroke-width="5" stroke-linejoin="round">
+						<path d="M132 737L181 680 190 651 229 588 258 610 283 579 324 607 338 641 359 665 382 628 399 623 407 640 418 585 430 588 449 611 466 647 487 619 502 576 505 541 545 503 577 553 592 555 608 593 631 615 649 661 665 630 679 623 689 644 706 616 725 609 741 577 763 600 788 612 801 662 808 681 825 681 848 715 861 716 878 678 896 654 911 619 923 656 935 666 943 614 954 596 972 635 986 610 995 645 1016 665 1032 645 1043 639 1058 649 1067 631 1107 648 1153 734Q1210 803 973 822H283Q91 821 132 737" />
+						<path fill="none" d="M139 764L218 703 247 626 275 638 297 655 319 658 337 696 359 666 383 668 372 727M212 725L219 675 246 612 260 611M319 699L357 666M408 638L420 615 441 622 466 645 437 722M408 638Q412 698 455 737M516 652L533 619 547 606 565 568 587 556M649 661L640 718 662 673 691 724M652 664L674 645 693 653 725 715M690 643L704 620 719 615 751 667M805 674L832 713M833 745L853 718 876 713M904 771L932 737 966 672 989 682 1001 715 1055 758M975 632L989 683M1020 667L1031 681 1058 643M917 759L952 720 966 704 980 721" />
+						<path fill="none" d="M225 747L247 726 260 725 294 702 329 701 355 720 382 734M960 748L1003 679 1026 689 1036 698 1064 637 1107 649" />
+					</g>
+					<path fill="var(--fan-line)" d="M501 570L502 536 530 515 546 500Q560 507 582 555L567 559 544 516 511 538ZM545 607L562 561 585 550 600 554 610 586 590 562 576 571ZM216 610L230 584 263 608 284 573 323 603 337 638 317 611 289 590 268 631 255 641 250 633 257 615 231 597ZM938 653L940 612 955 590 970 628 957 607 950 619 942 669Z" />
+
+					<!-- 流云从峰腰穿过，末端收成几缕细线。 -->
+					<g fill="url(#fan-clouds)" stroke="var(--fan-line)" stroke-linejoin="round" stroke-width="3.6">
+						<path fill-opacity=".81" d="M389 793Q427 727 471 730C515 694 591 701 659 750Q750 686 820 743C899 805 933 815 1066 756Q1007 816 886 813L914 819C835 823 826 803 790 791C712 769 716 836 621 833Q501 818 349 805Z" />
+						<path fill="none" d="M388 793Q468 759 506 777M461 733C501 723 518 781 594 771Q621 769 660 749M702 758C779 688 843 772 872 789C836 787 801 729 702 758ZM713 778C791 740 816 799 869 808Q834 808 798 788M251 851Q282 803 360 805M568 875C731 830 859 839 989 836M668 875Q829 849 940 861M673 876Q762 883 685 900M517 901Q554 889 628 907" />
+					</g>
+					<g fill="url(#fan-foot)" stroke="var(--fan-line)" stroke-width="4" stroke-linejoin="round">
+						<path d="M268 847L279 800 298 762 335 736 349 760 362 766 381 800 408 843" />
+						<path fill="none" d="M295 793L321 762 332 756 349 760M341 832L355 804 381 800" />
+						<path d="M443 921L479 870Q488 864 507 871L515 893 531 855Q551 849 564 871L587 859 610 812 624 815 649 858 663 857 688 897" />
+						<path fill="none" d="M476 922Q505 886 517 909L541 885 565 885 601 912M561 869L596 883 627 850 648 857 623 893" />
+						<path d="M902 879L922 836 942 834 960 852 987 818 1006 814 1024 825 1041 802 1052 820" />
+						<path fill="none" d="M966 852L996 820 1015 813 1039 849" />
+						<path d="M1015 816L1067 754 1081 760 1098 729Q1113 715 1149 780" />
+						<path fill="none" d="M1047 785Q1064 774 1073 798M1062 763L1090 778 1117 823" />
+					</g>
+					<!-- 外缘的飞白越过圆弧，保留两笔之间的缺口。 -->
+					<path fill="var(--fan-line)" d="M19 832Q27 734 203 595Q220 589 201 613Q41 768 19 832M68 689Q119 510 350 401Q293 450 373 432C395 425 409 435 389 451Q174 524 68 689M611 368Q759 301 971 443Q940 438 882 420Q976 475 1006 517Q939 471 767 401Q743 390 781 381Q737 363 611 368M969 451Q1010 454 1062 522L1107 542Q1248 670 1258 823L1214 814Q1184 620 969 451Z" />
+				</g>
+				<use href="#fan-guard" transform="translate(635 996) rotate(74.5)" />
+			</g>
+		</defs>
+	</svg>
+
+	{["far", "near"].map((side) => (
+		<div class:list={["home-fans__pivot", `home-fans__pivot--${side}`]}>
+			<div class="home-fans__sweep" data-fan-sweep>
+				<div class="home-fans__fold">
+					<svg class="home-fans__leaf" viewBox="-35 326 1340 670" data-fan-leaf>
+						<use href="#fan-landscape" />
+					</svg>
+				</div>
+				<svg class="home-fans__guard" viewBox="-35 -670 70 670">
+					<use href="#fan-guard" />
+				</svg>
+			</div>
+		</div>
+	))}
+</div>

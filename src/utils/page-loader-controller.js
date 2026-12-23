@@ -8,12 +8,12 @@ const DEFAULT_HIDDEN_WAIT = 10000;
 /** 与 page-loader.css 的窄屏断点保持一致：低于这个宽度没有灵动岛，也没有落点 */
 const LOADER_MIN_WIDTH = 1024;
 
-/** 首屏进度权重：图片占大头，字体补齐尾巴，合起来是 1 */
+/** 首屏进度权重：主图解码占大头，字体补齐尾巴，合起来是 1 */
 const PROGRESS_SEED = 0.06;
 const PROGRESS_IMAGES = 0.78;
 const PROGRESS_FONTS = 0.16;
 
-/* 进度推进的速度约束：真实进度是「一张张图片落地」的阶跃信号，
+/* 进度推进的速度约束：真实进度是资源逐项就绪的阶跃信号，
    直接跟它走就会一跳一跳。这里用速度上限把每次跳变摊成一段连续扫动：
    每秒最多推进 240%，即 0 → 100% 最快也要约 420ms 走完 */
 const PROGRESS_MAX_SPEED = 2.4;
@@ -91,76 +91,36 @@ function isHomePath(pathname) {
 
 /* ========== 页面就绪检测 ========== */
 
-const SWUP_SCOPES =
-	"#swup-container, #left-sidebar-dynamic, #right-sidebar-dynamic";
-
-function collectPendingImages(documentRef) {
-	const containers = documentRef.querySelectorAll(SWUP_SCOPES);
-	const scope = containers.length > 0 ? [...containers] : [documentRef];
-	const images = scope.flatMap((container) => [
-		...container.querySelectorAll("img"),
-	]);
-	return images.filter((image) => {
-		// 跳过尚未进入视口的懒加载图片，避免它们阻塞加载页隐藏
-		if (image.loading === "lazy" && !image.complete) return false;
-		return !image.complete;
-	});
-}
-
-function waitForImage(image) {
-	return new Promise((resolve) => {
-		image.addEventListener("load", resolve, { once: true });
-		image.addEventListener("error", resolve, { once: true });
-	});
-}
-
-/**
- * 首屏「必要资源」的加载进度：只算页面自身的图片与字体。
- * 外链统计、分享数据这类非必要请求不进这里，它们等加载页退场后再发。
- */
+/** 只等待当前首屏会用到的字体。减弱动效时跳过翻牌，直接展示题字。 */
 export function trackPageReadiness({
 	document: documentRef = document,
 	maxWait = DEFAULT_MAX_WAIT,
 	onProgress,
 } = {}) {
-	const images = collectPendingImages(documentRef);
-	const total = images.length;
-	let loaded = 0;
-	let fontsDone = false;
+	const image = documentRef.querySelector("[data-hero-mosaic-complete] img");
+	const fonts = isReducedMotion(documentRef.defaultView)
+		? ["Zhi Mang Xing", "Long Cang", "ZCOOL XiaoWei"]
+		: ["Permanent Marker", "HongLei ZhuoShu"];
+	let progress = PROGRESS_SEED;
 	let closed = false;
+	onProgress?.(progress);
 
-	const report = () => {
-		if (closed || !onProgress) return;
-		const imageRatio = total === 0 ? 1 : loaded / total;
-		onProgress(
-			PROGRESS_SEED +
-				PROGRESS_IMAGES * imageRatio +
-				(fontsDone ? PROGRESS_FONTS : 0),
-		);
+	const advance = (weight) => {
+		if (closed) return;
+		progress += weight;
+		onProgress?.(progress);
 	};
-	report();
-
-	const imageSettled = Promise.all(
-		images.map((image) =>
-			waitForImage(image).then(() => {
-				loaded += 1;
-				report();
-			}),
-		),
-	);
-	const fontSettled = (documentRef.fonts?.ready ?? Promise.resolve()).then(
-		() => {
-			fontsDone = true;
-			report();
-		},
-	);
-
-	return withTimeout(Promise.all([imageSettled, fontSettled]), maxWait).then(
-		() => {
-			closed = true;
-			onProgress?.(1);
-		},
-	);
+	// 单项失败时交给浏览器回退，其他资源继续等待，共用一个超时上限。
+	const ready = Promise.all([
+		Promise.allSettled([image?.decode()]).then(() => advance(PROGRESS_IMAGES)),
+		Promise.allSettled(
+			fonts.map((family) => documentRef.fonts.load(`400 1em "${family}"`)),
+		).then(() => advance(PROGRESS_FONTS)),
+	]);
+	return withTimeout(ready, maxWait).then(() => {
+		closed = true;
+		onProgress?.(1);
+	});
 }
 
 /* ========== 环形进度绘制 ========== */
@@ -168,7 +128,7 @@ export function trackPageReadiness({
 /**
  * 把「真实进度」画成视觉进度。
  *
- * 真实进度是阶跃信号（每张图落地 +1/total、字体就绪再 +16%），直接映射到
+ * 主图和字体分别就绪时，真实进度会跳变，直接映射到
  * dashoffset 就会一跳一跳。这里做两件事：
  *   1. 比例控制（diff * 7）给出先快后慢的手感；
  *   2. 速度上限把每一次跳变摊成一段连续扫动 —— 无论目标从 6% 蹦到 84%，
@@ -335,7 +295,6 @@ async function hideLoaderDom(domContext) {
 		return;
 	}
 
-	loader.classList.add("page-loader--exiting");
 	// 环形进度追平之后才开始退场
 	await domContext.painter?.whenSettled();
 	if (token !== domContext.exitToken) return;
@@ -445,6 +404,11 @@ async function hideLoaderDom(domContext) {
 	);
 
 	domContext.exitTimers.push(
+		// 底色真正开始淡出时再放开交互，同步启动封面文字的 CSS 入场。
+		windowRef.setTimeout(() => {
+			if (token === domContext.exitToken)
+				loader.classList.add("page-loader--exiting");
+		}, EXIT_BACKDROP_DELAY),
 		windowRef.setTimeout(() => {
 			if (token !== domContext.exitToken) return;
 			finishHide(domContext);
@@ -522,23 +486,31 @@ export function isPageLoaderVisible({ document: documentRef = document } = {}) {
 	);
 }
 
+/**
+ * @param {{ document?: Document, timeout?: number, signal?: AbortSignal }} [options]
+ * @returns {Promise<void>}
+ */
 export function waitForPageLoaderHidden({
 	document: documentRef = document,
 	timeout = DEFAULT_HIDDEN_WAIT,
+	signal,
 } = {}) {
-	if (!isPageLoaderVisible({ document: documentRef })) return Promise.resolve();
+	if (signal?.aborted || !isPageLoaderVisible({ document: documentRef }))
+		return Promise.resolve();
 	return new Promise((resolve) => {
 		let timer;
 		const settle = () => {
 			documentRef.removeEventListener(LOADER_HIDDEN_EVENT, settle);
+			signal?.removeEventListener("abort", settle);
 			if (timer !== undefined) clearTimeout(timer);
 			resolve();
 		};
+		signal?.addEventListener("abort", settle, { once: true });
 		documentRef.addEventListener(LOADER_HIDDEN_EVENT, settle);
 		// 加载页只在「首屏直出」时播放：show() 只有 initPageLoader 的初次入口会调，
 		// Swup 切页不再触发它，所以正常路径上 hidden 事件一定会到。
 		// 上限留着纯属兜底 —— 万一显隐链被某次导航打断，等它的调用方也不能被永久挂住
-		// （首页数据层会一直停在 data-guide-opening="pending"，标题与卡片全被按住）。
+		// （首页数据层的动画和访客统计都在等这个事件）。
 		// 上限取得比 trackPageReadiness 的 DEFAULT_MAX_WAIT 更宽。
 		timer = setTimeout(settle, timeout);
 	});
@@ -596,14 +568,8 @@ export function initPageLoader({
 		// 只有首屏直出这一次会播放：切页导航不再调 show()
 		controller.show();
 
-		const hideInitialLoader = () => {
-			windowRef.requestAnimationFrame(() => {
-				void controller.hideWhenReady();
-			});
-		};
-
-		if (documentRef.readyState === "complete") hideInitialLoader();
-		else windowRef.addEventListener("load", hideInitialLoader, { once: true });
+		// show 已经开始统计首屏资源，整页 load 还会等待屏外图片。
+		void controller.hideWhenReady();
 	}
 
 	onNavigation(() => {

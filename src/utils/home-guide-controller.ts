@@ -63,7 +63,10 @@ function getCards(root: HTMLElement): HTMLElement[] {
  * 挂载导览层交互，返回清理函数。
  * 由组件的 `bindHomeLayer("data-layer", ...)` 在 boot 里调用，不要自行监听 swup 事件。
  */
-export function bootHomeGuide(root: HTMLElement): () => void {
+export function bootHomeGuide(
+	root: HTMLElement,
+	revealed: Promise<void>,
+): () => void {
 	const reduced = prefersReducedMotion();
 	// gsap 3.15 起 context() 首参为空返回 ambient context 而非新建实例，必须传函数
 	const ctx = gsap.context(() => {}, root);
@@ -533,11 +536,12 @@ export function bootHomeGuide(root: HTMLElement): () => void {
 			},
 			{ rootMargin: ENTER_ROOT_MARGIN },
 		);
-		observer.observe(root);
+		void revealed.then(() => observer?.observe(root));
 	}
 
 	return () => {
 		observer?.disconnect();
+		observer = null;
 		stopStatCycle();
 		stopDeckCycle();
 		finishDeckFlight();
