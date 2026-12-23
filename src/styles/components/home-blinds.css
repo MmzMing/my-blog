@@ -122,10 +122,12 @@
 	--fan-sun-red: #ff5557;
 	--fan-sun-coral: #fe6e57;
 	--fan-sun-orange: #ffaa5c;
-	--fan-guard-fill: color-mix(in oklab, var(--deep-text) 23%, var(--page-bg));
-	--fan-guard-shine: color-mix(in oklab, var(--deep-text) 46%, var(--page-bg));
-	--fan-guard-edge: color-mix(in oklab, var(--deep-text) 91%, var(--page-bg));
-	--fan-outline: var(--page-bg);
+	/* 扇骨固定黑色描边：两道黑线之间的骨边填金色，骨面用不分明暗的深青渐变。 */
+	--fan-guard-gold: #f1c97a;
+	--fan-guard-fill: #2a7d85;
+	--fan-guard-shine: #8fdde0;
+	--fan-guard-edge: #0f3b42;
+	--fan-outline: #161616;
 
 	position: fixed;
 	inset: 0;

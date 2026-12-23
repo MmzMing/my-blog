@@ -19,10 +19,11 @@
 }
 
 .home-data-layer {
-	--guide-col: clamp(20rem, 94%, 84rem);
+	--guide-col: clamp(20rem, 100%, 84rem);
 	--guide-col-inset: clamp(2rem, 4vw, 4rem);
 	--guide-row-inset: clamp(1.25rem, 3vh, 2.5rem);
-	--layer-pad-block: clamp(1.5rem, 4.5vh, 3.25rem);
+	/* 上下与左右环距都缩到约一半：列宽用满内容区，宽屏仍由 84rem 封顶保留两侧留白。 */
+	--layer-pad-block: clamp(2.25rem, 6.6vmin, 5.5rem);
 	--guide-gap: clamp(0.7rem, 1.2vw, 1.1rem);
 	--guide-radius: 1.25rem;
 	--guide-bg: var(--page-bg);
