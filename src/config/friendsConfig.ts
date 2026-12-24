@@ -714,6 +714,15 @@ export const friendsConfig: FriendLink[] = [
 		weight: 5,
 		enabled: true,
 	},
+	{
+		title: "亦非の小窝",
+		imgurl: "https://xiaoifei.top/favicon.png",
+		desc: "喜欢做些有趣的事，Coding | GAME | DTM | ACG …",
+		siteurl: "https://xiaoifei.top",
+		tags: ["Blog"],
+		weight: 5,
+		enabled: true,
+	},
 ];
 
 // 获取启用的友链并进行排序
