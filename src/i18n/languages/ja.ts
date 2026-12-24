@@ -4,6 +4,7 @@ import type { Translation } from "../translation";
 export const ja: Translation = {
 	[Key.home]: "ホーム",
 	[Key.homeMosaicLine]: "散らばった光を拾い、来た道へ戻す",
+	[Key.homeMobileHint]: "モバイルは簡略版、PC の方が快適です",
 	[Key.about]: "について",
 	[Key.archive]: "アーカイブ",
 	[Key.archiveTime]: "時系列",

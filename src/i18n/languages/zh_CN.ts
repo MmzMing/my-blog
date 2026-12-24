@@ -4,6 +4,7 @@ import type { Translation } from "../translation";
 export const zh_CN: Translation = {
 	[Key.home]: "主页",
 	[Key.homeMosaicLine]: "拾起一地的光阴，拼成来时的路",
+	[Key.homeMobileHint]: "移动端做了简化，PC 体验更佳",
 	[Key.about]: "关于",
 	[Key.archive]: "归档",
 	[Key.archiveTime]: "时间",

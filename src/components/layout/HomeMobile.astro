@@ -115,6 +115,39 @@ const statsShareId = umamiConfig?.shareId ?? "";
 	data-stats-base-url={statsBaseUrl}
 	data-stats-share-id={statsShareId}
 >
+	{/* 顶部提示：移动端只做适配，完整效果留在桌面端 */}
+	<div class="home-mobile-hint" data-mobile-hint>
+		<div class="home-mobile-hint__pill">
+			<span class="home-mobile-hint__dot" aria-hidden="true"></span>
+			<span class="home-mobile-hint__reveal">
+				<span class="home-mobile-hint__content">
+					<span class="home-mobile-hint__text">
+						{i18n(I18nKey.homeMobileHint)}
+					</span>
+					<button
+						class="home-mobile-hint__close"
+						type="button"
+						aria-label={i18n(I18nKey.close)}
+						data-hint-close
+					>
+						<svg
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+							focusable="false"
+						>
+							<path d="M18 6 6 18"></path>
+							<path d="m6 6 12 12"></path>
+						</svg>
+					</button>
+				</span>
+			</span>
+		</div>
+	</div>
 	{/* 单屏首屏：上半个人信息，下半最新文章卡带 + 统计 / 联系图标 */}
 	<section class="home-mobile-hero">
 		<div class="home-mobile-hero__main">
@@ -321,6 +354,7 @@ const statsShareId = umamiConfig?.shareId ?? "";
 	import { createCache } from "@/utils/cache-utils";
 	import { formatCompactNumber } from "@/utils/home-data-layer.js";
 	import { bindHomeLayer } from "@/utils/home-lifecycle";
+	import { mountHomeMobileHint } from "@/utils/home-mobile-hint-controller";
 
 	type Cleanup = () => void;
 	type ShareData = { websiteId: string; token: string };
@@ -612,6 +646,7 @@ const statsShareId = umamiConfig?.shareId ?? "";
 		initVisitStats(root);
 		initStatPopups(root);
 		initLatestCarousel(root);
+		cleanups.push(mountHomeMobileHint(root));
 		// 只等待模块加载与动画登记，不等待入场时间轴或滚动动画播放结束。
 		if (!reduceMotion) await initEntrance(root, generation);
 	}

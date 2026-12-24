@@ -4,6 +4,7 @@
    ============================================ */
 
 .home-mobile {
+	position: relative;
 	display: none;
 }
 
@@ -17,6 +18,218 @@
 	section.home-hero,
 	section.home-data-layer {
 		display: none;
+	}
+}
+
+/* ============================================
+   顶部提示胶囊
+   入场：圆点亮起 → 胶囊展开 → 文案模糊浮入；
+   手动关闭：文案淡出 → 胶囊收成圆点 → 圆点淡出
+   ============================================ */
+
+.home-mobile-hint {
+	--home-mobile-hint-height: 2.5rem;
+	--home-mobile-hint-dot: 0.5rem;
+	--home-mobile-hint-motion: cubic-bezier(0.22, 1, 0.36, 1);
+	--home-mobile-hint-exit-motion: cubic-bezier(0.4, 0, 0.2, 1);
+	--home-mobile-hint-bg: #f5efe9;
+	--home-mobile-hint-shadow: rgb(0 0 0 / 9%);
+	--home-mobile-hint-dot-color: oklch(0.63 0.045 155);
+	position: absolute;
+	top: max(0.875rem, env(safe-area-inset-top, 0px));
+	left: 0;
+	right: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	/* 固定整行高度：胶囊只在水平方向伸缩，竖直中心不随展开量上下漂 */
+	height: var(--home-mobile-hint-height);
+	padding-inline: 0.25rem;
+	pointer-events: none;
+	color: var(--deep-text);
+}
+
+:root.dark .home-mobile-hint {
+	--home-mobile-hint-bg: var(--float-panel-bg);
+	--home-mobile-hint-shadow: rgb(0 0 0 / 36%);
+	--home-mobile-hint-dot-color: oklch(0.74 0.05 155);
+}
+
+.home-mobile-hint[hidden] {
+	display: none;
+}
+
+.home-mobile-hint__pill {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	max-width: 100%;
+	height: var(--home-mobile-hint-height);
+	padding: 0 0.25rem 0 0.75rem;
+	gap: 0.5rem;
+	overflow: hidden;
+	border-radius: 999px;
+	background-color: var(--home-mobile-hint-bg);
+	box-shadow: 0 0.4rem 1rem -0.1rem var(--home-mobile-hint-shadow);
+	transform-origin: center;
+	pointer-events: auto;
+}
+
+.home-mobile-hint__dot {
+	flex: 0 0 auto;
+	width: var(--home-mobile-hint-dot);
+	height: var(--home-mobile-hint-dot);
+	border-radius: 50%;
+	background: var(--home-mobile-hint-dot-color);
+}
+
+/* 用 0fr ↔ 1fr 让胶囊宽度随文案自然展开，不用预先写死宽度 */
+.home-mobile-hint__reveal {
+	display: grid;
+	grid-template-columns: 1fr;
+	min-width: 0;
+}
+
+.home-mobile-hint__content {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	box-sizing: border-box;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.home-mobile-hint__text {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: 0.01em;
+	text-overflow: ellipsis;
+}
+
+.home-mobile-hint__close {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 1.75rem;
+	height: 1.75rem;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--content-meta);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition:
+		color 160ms ease,
+		background-color 160ms ease;
+}
+
+.home-mobile-hint__close:hover {
+	color: var(--deep-text);
+	background-color: color-mix(in oklab, var(--deep-text) 8%, transparent);
+}
+
+.home-mobile-hint__close:active {
+	background-color: color-mix(in oklab, var(--deep-text) 14%, transparent);
+}
+
+.home-mobile-hint__close:focus-visible {
+	outline: 2px solid var(--deep-text);
+	outline-offset: 2px;
+}
+
+.home-mobile-hint__close svg {
+	width: 0.8125rem;
+	height: 0.8125rem;
+}
+
+/* —— 动效前态：只在允许动效时收起，JS 失败 / reduced-motion 直接显示终态 —— */
+
+.home-mobile.is-anim .home-mobile-hint__pill {
+	height: var(--home-mobile-hint-dot);
+	padding: 0;
+	gap: 0;
+	background-color: transparent;
+	box-shadow: 0 0 0 0 transparent;
+	transition:
+		height 200ms var(--home-mobile-hint-exit-motion) 100ms,
+		padding 200ms var(--home-mobile-hint-exit-motion) 100ms,
+		gap 200ms var(--home-mobile-hint-exit-motion) 100ms,
+		background-color 150ms ease 100ms,
+		box-shadow 150ms ease 100ms;
+}
+
+.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__pill {
+	height: var(--home-mobile-hint-height);
+	padding: 0 0.25rem 0 0.75rem;
+	gap: 0.5rem;
+	background-color: var(--home-mobile-hint-bg);
+	box-shadow: 0 0.4rem 1rem -0.1rem var(--home-mobile-hint-shadow);
+	transition:
+		height 240ms var(--home-mobile-hint-motion),
+		padding 240ms var(--home-mobile-hint-motion),
+		gap 240ms var(--home-mobile-hint-motion),
+		background-color 220ms ease,
+		box-shadow 240ms ease 80ms;
+}
+
+.home-mobile.is-anim .home-mobile-hint__reveal {
+	grid-template-columns: 0fr;
+	transition: grid-template-columns 200ms var(--home-mobile-hint-exit-motion) 100ms;
+}
+
+.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__reveal {
+	grid-template-columns: 1fr;
+	transition: grid-template-columns 240ms var(--home-mobile-hint-motion);
+}
+
+.home-mobile.is-anim .home-mobile-hint__content {
+	opacity: 0;
+	filter: blur(8px);
+	transform: translateX(-0.25rem);
+	transition:
+		opacity 110ms ease,
+		filter 110ms ease,
+		transform 110ms ease;
+}
+
+.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__content {
+	opacity: 1;
+	filter: blur(0px);
+	transform: none;
+	transition:
+		opacity 300ms ease 200ms,
+		filter 300ms ease 200ms,
+		transform 300ms ease 200ms;
+}
+
+.home-mobile.is-anim .home-mobile-hint__dot {
+	animation: home-mobile-hint-dot-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.home-mobile.is-anim .home-mobile-hint.is-gone .home-mobile-hint__pill {
+	opacity: 0;
+	transform: scale(0.4);
+	transition:
+		opacity 180ms ease,
+		transform 200ms ease;
+}
+
+@keyframes home-mobile-hint-dot-in {
+	from {
+		opacity: 0;
+		transform: scale(0.2);
+	}
+
+	to {
+		opacity: 1;
+		transform: scale(1);
 	}
 }
 
@@ -482,6 +695,24 @@
 
 	.home-mobile-social__btn svg {
 		transition: none;
+	}
+
+	.home-mobile-hint__close {
+		transition: none;
+	}
+
+	.home-mobile.is-anim .home-mobile-hint__pill,
+	.home-mobile.is-anim .home-mobile-hint__reveal,
+	.home-mobile.is-anim .home-mobile-hint__content,
+	.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__pill,
+	.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__reveal,
+	.home-mobile.is-anim .home-mobile-hint.is-open .home-mobile-hint__content,
+	.home-mobile.is-anim .home-mobile-hint.is-gone .home-mobile-hint__pill {
+		transition: none;
+	}
+
+	.home-mobile.is-anim .home-mobile-hint__dot {
+		animation: none;
 	}
 
 	/* 双保险：即便误加 .is-anim 也保证内容可见 */
