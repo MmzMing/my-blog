@@ -273,13 +273,13 @@ html:has(.home-hero) #top-row {
 	content: "";
 	z-index: 1;
 	background: var(--page-bg);
-	mask: url("/assets/images/home/ink-edge.webp") center / 100% 100% no-repeat;
+	mask: url("/assets/images/home/home-hero-1.avif") center / 100% 100% no-repeat;
 }
 
 .home-hero__paper::after {
 	/* 纸纹置于晕染层下面，让纸边和下一屏都落到同一层页面底色。 */
 	content: "";
-	background: url("/assets/images/home/xuan-grain.webp") repeat;
+	background: url("/assets/images/home/home-hero-2.webp") repeat;
 	opacity: 0.052;
 }
 
@@ -330,7 +330,7 @@ html:has(.home-hero) #top-row {
 	inset: -65% -35% -65% -39%;
 	z-index: -1;
 	background: var(--page-bg);
-	mask: url("/assets/images/home/ink-brush.webp") center / 100% 100% no-repeat;
+	mask: url("/assets/images/home/home-hero-3.avif") center / 100% 100% no-repeat;
 	pointer-events: none;
 }
 

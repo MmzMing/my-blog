@@ -34,7 +34,7 @@ export const homeConfig: HomeConfig = {
 			platform: "B站",
 		},
 		sticker: {
-			image: "/assets/images/home/doll.avif",
+			image: "/assets/images/home/home-3.avif",
 			alt: "黑猫角色贴纸",
 			sounds: {
 				press: "/assets/doll-press.mp3",
@@ -44,7 +44,7 @@ export const homeConfig: HomeConfig = {
 		// 首幅同时用于拼图。每幅的两字题名、拼音、五枚圆印、下联随画面一同切换。
 		photo: {
 			main: {
-				image: "/assets/images/home/home.avif",
+				image: "/assets/images/home/home-1.avif",
 				author: "by 冰冰坚老师",
 				title: "归舟",
 				pinyin: "Gui Zhou",
@@ -52,7 +52,7 @@ export const homeConfig: HomeConfig = {
 				verse: "风把潮声送入城",
 			},
 			overlay: {
-				image: "/assets/images/home/home2.avif",
+				image: "/assets/images/home/home-2.avif",
 				author: "by 冰冰坚老师",
 				title: "听澜",
 				pinyin: "Ting Lan",
@@ -82,7 +82,7 @@ export const homeConfig: HomeConfig = {
 	homeBlinds: {
 		enabled: true,
 		reveal: {
-			backgroundImage: "/assets/images/home-blinds/act1/1.webp",
+			backgroundImage: "/assets/images/home-blinds/home-blinds-1.avif",
 			// 第一幕：介绍个人技术站的正文。花括号包裹的词会以主题色高亮，
 			// 普通词随滚动逐个消失，剩下的技术栈词再飞向中央列表；花括号内不要换行。
 			intro: {
@@ -135,7 +135,7 @@ export const homeConfig: HomeConfig = {
 			// 标题按换行符分行，日期可选。
 			composite: {
 				title: "Hello,\nworld.",
-				sticker: "/assets/images/home-blinds/act2/milk-tea.webp",
+				sticker: "/assets/images/home-blinds/home-blinds-2.webp",
 				description: "敲下第一行代码，我在网上盖了间小屋。",
 				alt: "蓝发少女从松枝间探出头来",
 				date: "2026 / 05 / 07",
@@ -144,46 +144,45 @@ export const homeConfig: HomeConfig = {
 				{
 					title: "Anybody\nhome?",
 					description: "门牌挂好了。第一个敲门的，会是谁？",
-					image: "/assets/images/home-blinds/act2/violet-eyes.webp",
-					burnCover: "/assets/images/home-blinds/act2/flowers.webp",
+					image: "/assets/images/home-blinds/home-blinds-3.avif",
+					burnCover: "/assets/images/home-blinds/home-blinds-4.avif",
 					alt: "鲜红双瞳的少女凑近镜头，手指轻触嘴角微笑",
 					date: "2026 / 06 / 10",
 				},
 				{
 					title: "Come\non in.",
 					description: "窗边还有个位置，留给你。",
-					image: "/assets/images/home-blinds/act2/window-interview.webp",
+					image: "/assets/images/home-blinds/home-blinds-5.webp",
 					alt: "昏暗酒吧里，紫发红瞳的少女倚着吧台，手中握着酒瓶与酒杯",
 					sticker: "/assets/images/aut-master.webp",
 				},
 				{
 					title: "Be right\nback.",
 					description: "说好只离开一会儿，窗台却落了灰。",
-					image: "/assets/images/home-blinds/act2/2.avif",
+					image: "/assets/images/home-blinds/home-blinds-6.avif",
 					alt: "穿红色外套的少女站在逆光里",
 					date: "2026 / 06 / 21",
 				},
 				{
 					title: "Lights\non!",
 					description: "八月的一个晚上，小屋又亮起了灯。",
-					image: "/assets/images/home-blinds/act2/3.avif",
-					burnCover: "/assets/images/home-blinds/act2/pink-sword.webp",
+					image: "/assets/images/home-blinds/home-blinds-7.avif",
+					burnCover: "/assets/images/home-blinds/home-blinds-8.avif",
 					alt: "烟花绽开，少女抱着一只黑猫",
-					sticker: "/assets/images/home-blinds/act2/cat-sticker.webp",
 					date: "2026 / 08 / 18",
 				},
 				{
 					title: "See you\ndown the\nroad.",
 					description: "月亮升起来的时候，我朝你挥了挥手。",
-					image: "/assets/images/home-blinds/act2/golden-hall.webp",
-					sticker: "/assets/images/home-blinds/act2/chair-sticker.webp",
+					image: "/assets/images/home-blinds/home-blinds-9.avif",
+					sticker: "/assets/images/home-blinds/home-blinds-10.webp",
 					alt: "暖金色灯光下，少女在人群中微笑",
 					date: "2026 / 09 / 01",
 				},
 				{
 					title: "And away\nwe go.",
 					description: "下一程，跟着鸽群去看看。",
-					image: "/assets/images/home-blinds/act2/seaside-postcard.webp",
+					image: "/assets/images/home-blinds/home-blinds-11.avif",
 					alt: "阳光洒在海面上，蓝发少女在码头笑着抬手致意",
 				},
 			],

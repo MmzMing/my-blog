@@ -54,12 +54,16 @@ import "@/styles/components/home-blinds.css";
 				crossorigin
 			/>
 		))}
-		{["ink-edge", "ink-brush", "xuan-grain"].map((texture) => (
+		{[
+			{ name: "home-hero-1", ext: "avif" },
+			{ name: "home-hero-2", ext: "webp" },
+			{ name: "home-hero-3", ext: "avif" },
+		].map(({ name, ext }) => (
 			<link
 				rel="preload"
-				href={url(`/assets/images/home/${texture}.webp`)}
+				href={url(`/assets/images/home/${name}.${ext}`)}
 				as="image"
-				type="image/webp"
+				type={`image/${ext}`}
 				media="(min-width: 769px)"
 				fetchpriority="low"
 			/>
