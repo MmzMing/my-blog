@@ -476,6 +476,8 @@ export function setupMusicPlayerWidget(): void {
 		ui.playlistView?.classList.toggle("is-active", tab === "playlist");
 		ui.lyricsView?.classList.toggle("is-active", tab === "lyrics");
 		moveTabIndicator();
+		// 歌词页隐藏期间不再逐行量高度滚动，切过来时补一次当前行居中
+		if (tab === "lyrics" && panelOpen) scrollActiveLyric();
 	}
 
 	/** 面板展开时给已渲染的歌单条目补一次逐项入场 */
@@ -808,6 +810,19 @@ export function setupMusicPlayerWidget(): void {
 		updateLrcHighlight(currentLrcIndex, true);
 	}
 
+	/** 把当前歌词行滚到列表垂直居中；只在歌词页真正可见时调用，避免隐藏列表逐行强制布局 */
+	function scrollActiveLyric(): void {
+		const list = ui.lyricsList;
+		if (!list || currentLrcIndex === -1) return;
+		const line = list.querySelector<HTMLElement>(
+			`.music-player__lrc-line[data-index="${currentLrcIndex}"]`,
+		);
+		if (!line) return;
+		const target =
+			line.offsetTop - list.clientHeight / 2 + line.offsetHeight / 2;
+		list.scrollTo({ top: target, behavior: "smooth" });
+	}
+
 	function updateLrcHighlight(index: number, force = false): void {
 		if (index === currentLrcIndex && !force) return;
 		currentLrcIndex = index;
@@ -820,15 +835,14 @@ export function setupMusicPlayerWidget(): void {
 			.forEach((line, i) => {
 				line.classList.toggle("is-active", i === index);
 			});
-		if (index !== -1 && !isUserScrollingLyrics) {
-			const line = list.querySelector<HTMLElement>(
-				`.music-player__lrc-line[data-index="${index}"]`,
-			);
-			if (line) {
-				const target =
-					line.offsetTop - list.clientHeight / 2 + line.offsetHeight / 2;
-				list.scrollTo({ top: target, behavior: "smooth" });
-			}
+		// 面板收起 / 停在歌单页时歌词列表不可见：量 offsetTop 与 smooth 滚动都是白算
+		if (
+			index !== -1 &&
+			!isUserScrollingLyrics &&
+			panelOpen &&
+			ui.lyricsView?.classList.contains("is-active")
+		) {
+			scrollActiveLyric();
 		}
 	}
 

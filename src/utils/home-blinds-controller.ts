@@ -992,6 +992,10 @@ function setupIntro(context: SetupContext): IntroController {
 	motion.duration(1);
 
 	const measure = (imageWidth: number, imageHeight: number): number => {
+		// invalidate 会让 GSAP 从元素「当前状态」重新记录起点：刷新（图片就绪 / 字体就绪 /
+		// 窗口尺寸变化）若发生在列表态，时间轴还停在末尾，起点就会被记成终态——正文的词
+		// 记成已消失、列表记成已显示，之后怎么回滚都回不到正文，只剩列表。先倒回起点再量。
+		motion.progress(0);
 		// 先清掉上一轮 FLIP / 横排位移，否则量到的源位置会包含 transform
 		gsap.set(keyWords, { x: 0, y: 0, scale: 1 });
 		gsap.set(halves, { x: 0, y: 0 });

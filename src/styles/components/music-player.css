@@ -524,7 +524,9 @@
 	flex-wrap: wrap;
 	white-space: normal;
 }
-/* 字在行内按阅读顺序流动；--lc-jy 只改上下错位，不改变左右顺序 */
+/* 字在行内按阅读顺序流动；--lc-jy 只改上下错位，不改变左右顺序。
+   入场只走 opacity / transform（合成层能直接跑）：逐字 blur、text-shadow 过渡和
+   will-change 会让一行二三十个字各自成层、逐帧重绘辉光，滚动时和首页抢栅格化。 */
 .music-player__lyric-char {
 	display: inline-block;
 	line-height: 1.15;
@@ -535,19 +537,14 @@
 	opacity: 0;
 	transform: translateY(calc(var(--lc-jy, 0em) + 0.4em))
 		rotate(var(--lc-rot, 0deg)) scale(calc(var(--lc-scale, 1) * 0.85));
-	filter: blur(0.18em);
 	transition:
 		opacity 420ms ease,
-		transform 620ms var(--mp-spring),
-		filter 480ms ease,
-		text-shadow 620ms ease;
-	will-change: transform, opacity, filter;
+		transform 620ms var(--mp-spring);
 }
 .music-player__lyric-char.is-on {
 	opacity: 1;
 	transform: translateY(var(--lc-jy, 0em)) rotate(var(--lc-rot, 0deg))
 		scale(var(--lc-scale, 1));
-	filter: blur(0);
 	text-shadow:
 		0 0 0.16em color-mix(in oklch, var(--deep-text) 45%, transparent),
 		0 0 0.7em color-mix(in oklch, var(--deep-text) 28%, transparent),
