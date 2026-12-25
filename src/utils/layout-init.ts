@@ -15,6 +15,7 @@
 
 import { SYSTEM_MODE } from "@constants/constants";
 import { ArticleTocPanelRuntime } from "@/utils/article-toc-panel-controller";
+import { restoreWalineLoginFromUrl } from "@/utils/comment-api";
 import { scheduleContentOverflowEnhancements } from "@/utils/content-overflow";
 import { installDialogPresenceController } from "@/utils/dialog-presence-controller";
 import { installExternalLinkTooltipController } from "@/utils/external-link-tooltip-controller";
@@ -64,6 +65,14 @@ export function initLayout(): void {
 	// 这里补上监听，之后系统切换深浅色页面才会跟着变
 	definePersistentIsland("layout:system-theme", () => {
 		if (getStoredTheme() === SYSTEM_MODE) setupSystemThemeListener();
+	});
+
+	// 从 Waline 登录页带 ?token= 回到博客时（弹窗内的 OAuth / 管理员回跳、移动端整页跳转），
+	// 文章评论是 client:visible 懒水合，先在布局层完成校验并落盘登录态、清掉地址栏 token，
+	// 不依赖评论区滚入视口；弹窗场景还会顺带把登录结果回传 opener 并关闭自己。
+	// 校验失败只清理参数，组件挂载后会按未登录状态展示
+	definePersistentIsland("layout:waline-login-return", () => {
+		void restoreWalineLoginFromUrl().catch(() => {});
 	});
 
 	// hover 预载时顺带预取目标页 CSS，消除按页拆包后 Swup 首访的串行样式表等待

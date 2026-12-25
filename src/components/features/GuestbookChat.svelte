@@ -3,7 +3,6 @@ import {
 	addComment,
 	deleteComment,
 	getComment,
-	login as loginWithWaline,
 	updateComment,
 } from "@waline/api";
 import {
@@ -33,6 +32,12 @@ import type {
 	GuestbookChatMessage as GuestbookMessage,
 	GuestbookProfile,
 } from "@/types/guestbook-chat";
+import {
+	loginWalineUser,
+	readWalineLoginToken,
+	removeWalineLoginToken,
+	restoreWalineLoginToken,
+} from "@/utils/comment-api";
 import {
 	appendGuestbookImage,
 	buildGuestbookEditedMessageBody,
@@ -293,45 +298,6 @@ function clearAuthentication() {
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
 	removeStoredValue(localStorage, LEGACY_AUTH_STORAGE_KEY);
 	removeStoredValue(sessionStorage, LEGACY_AUTH_STORAGE_KEY);
-}
-
-interface WalineTokenResponse {
-	errno: number;
-	errmsg?: string;
-	data?: unknown;
-}
-
-function removeLoginTokenFromURL() {
-	const url = new URL(window.location.href);
-	if (!url.searchParams.has("token")) return;
-	url.searchParams.delete("token");
-	window.history.replaceState(
-		window.history.state,
-		"",
-		`${url.pathname}${url.search}${url.hash}`,
-	);
-}
-
-async function restoreWalineRedirectLogin(token: string) {
-	if (!serverURL) throw new Error(i18n(I18nKey.gbServerNotConfiguredLogin));
-	const response = await fetch(
-		`${serverURL.replace(/\/+$/u, "")}/api/token?lang=${encodeURIComponent(lang)}`,
-		{ headers: { Authorization: `Bearer ${token}` } },
-	);
-	if (!response.ok) throw new Error(i18n(I18nKey.gbLoginVerifyFailed));
-
-	const result = (await response.json()) as WalineTokenResponse;
-	const user =
-		result.errno === 0 && result.data && typeof result.data === "object"
-			? { ...(result.data as Record<string, unknown>), token, remember: false }
-			: null;
-	if (!isAuthUser(user)) {
-		throw new Error(result.errmsg || i18n(I18nKey.gbLoginExpired));
-	}
-
-	authUser = user;
-	persistAuthentication(user);
-	composerError = "";
 }
 
 function finishDataRequest(controller: AbortController) {
@@ -947,7 +913,7 @@ async function handleLogin() {
 	composerError = "";
 
 	try {
-		const user = await loginWithWaline({ serverURL, lang });
+		const user = await loginWalineUser();
 		if (!isAuthUser(user))
 			throw new Error(i18n(I18nKey.gbLoginInvalidResponse));
 		authUser = user;
@@ -967,18 +933,20 @@ async function initializeGuestbook(returnedToken: string | null) {
 	if (returnedToken && loginMode !== "disable") {
 		loggingIn = true;
 		try {
-			await restoreWalineRedirectLogin(returnedToken);
+			const user = await restoreWalineLoginToken(returnedToken);
+			authUser = user;
+			persistAuthentication(user);
+			composerError = "";
 		} catch (error) {
 			composerError =
 				error instanceof Error && error.message
 					? error.message
 					: i18n(I18nKey.gbLoginVerifyFailed);
 		} finally {
-			removeLoginTokenFromURL();
 			loggingIn = false;
 		}
 	} else if (returnedToken) {
-		removeLoginTokenFromURL();
+		removeWalineLoginToken();
 	}
 
 	if (isOffline) {
@@ -1048,7 +1016,7 @@ onMount(() => {
 	authUser = loginMode === "disable" ? null : readAuthentication();
 	draft = readStoredString(localStorage, DRAFT_STORAGE_KEY);
 	isOffline = !navigator.onLine;
-	const returnedToken = new URL(window.location.href).searchParams.get("token");
+	const returnedToken = readWalineLoginToken(window.location.href);
 	void initializeGuestbook(returnedToken);
 	document.addEventListener("visibilitychange", handleVisibilityChange);
 	window.addEventListener("online", handleOnline);

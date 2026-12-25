@@ -2,13 +2,14 @@ import {
 	addComment,
 	deleteComment,
 	getComment,
-	login,
 	updateComment,
 	type WalineChildComment,
 	type WalineComment,
 	type WalineRootComment,
 } from "@waline/api";
 import { commentConfig } from "@/config/commentConfig";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
 import type { CommentAuthor, CommentNode, CommentSort } from "@/types/comment";
 import type {
 	GuestbookAuthUser,
@@ -334,11 +335,198 @@ export function clearCommentAuthUser(): void {
 	removeStoredValue(sessionStorage, AUTH_STORAGE_KEY);
 }
 
-export async function loginCommentUser(): Promise<GuestbookAuthUser> {
-	if (!commentServerURL) throw new Error("评论服务未配置");
-	const user = await login({ serverURL: commentServerURL, lang: commentLang });
-	if (!isStoredAuthUser(user)) throw new Error("登录返回数据异常");
+/**
+ * 拼出 Waline 账号登录页地址，并让服务端登录完成后带 token 跳回当前页。
+ * 必须带 redirect：弹窗内的 OAuth 回跳和密码登录（管理员）都靠它把登录结果送回博客，
+ * 不带的话会停在后端的 /ui/profile。
+ */
+export function buildWalineLoginUrl(returnHref: string): string {
+	const returnUrl = new URL(returnHref);
+	returnUrl.searchParams.delete("token");
+	returnUrl.hash = "";
+	const loginUrl = new URL(`${commentServerURL.replace(/\/+$/u, "")}/ui/login`);
+	loginUrl.searchParams.set("lng", commentLang);
+	loginUrl.searchParams.set("redirect", returnUrl.toString());
+	return loginUrl.toString();
+}
+
+const MOBILE_USER_AGENT =
+	/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/iu;
+// 与 @waline/api 登录弹窗保持一致的尺寸与居中方式
+const LOGIN_POPUP_WIDTH = 1024;
+const LOGIN_POPUP_HEIGHT = 600;
+const POPUP_CLOSED_POLL_INTERVAL = 500;
+
+function getWalineServerOrigin(): string | null {
+	try {
+		return new URL(commentServerURL).origin;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * 登录入口：桌面端打开弹窗（保持原有登录体验），移动端沿用整页跳转。
+ * 登录结果统一通过两条路回到当前页：
+ * - 密码登录：Waline 登录页直接 postMessage { type: "userInfo" }；
+ * - OAuth / 管理员回跳：服务端 302 带 ?token= 回到博客页，由 restoreWalineLoginToken 校验后回传 opener。
+ */
+export function loginWalineUser(): Promise<GuestbookAuthUser> {
+	if (!commentServerURL) {
+		return Promise.reject(new Error(i18n(I18nKey.gbServerNotConfiguredLogin)));
+	}
+	const loginUrl = buildWalineLoginUrl(window.location.href);
+
+	if (MOBILE_USER_AGENT.test(navigator.userAgent)) {
+		window.location.href = loginUrl;
+		return new Promise<GuestbookAuthUser>(() => {});
+	}
+
+	const left = (window.innerWidth - LOGIN_POPUP_WIDTH) / 2;
+	const top = (window.innerHeight - LOGIN_POPUP_HEIGHT) / 2;
+	const popup = window.open(
+		loginUrl,
+		"_blank",
+		`width=${LOGIN_POPUP_WIDTH},height=${LOGIN_POPUP_HEIGHT},left=${left},top=${top},scrollbars=no,resizable=no,status=no,location=no,toolbar=no,menubar=no`,
+	);
+	if (!popup) {
+		// 弹窗被浏览器拦截时退回整页跳转，保证还能登录
+		window.location.href = loginUrl;
+		return new Promise<GuestbookAuthUser>(() => {});
+	}
+
+	const walineOrigin = getWalineServerOrigin();
+	return new Promise<GuestbookAuthUser>((resolve, reject) => {
+		let pollTimer: number | undefined;
+
+		const cleanup = (): void => {
+			window.removeEventListener("message", onMessage);
+			if (pollTimer !== undefined) window.clearInterval(pollTimer);
+		};
+		const onMessage = (event: MessageEvent): void => {
+			if (event.source !== popup) return;
+			const isFromWaline =
+				walineOrigin !== null && event.origin === walineOrigin;
+			const isFromBlog = event.origin === window.location.origin;
+			if (!isFromWaline && !isFromBlog) return;
+			const payload = event.data as { type?: unknown; data?: unknown } | null;
+			if (!payload || payload.type !== "userInfo") return;
+			if (!isStoredAuthUser(payload.data)) return;
+			cleanup();
+			popup.close();
+			resolve(payload.data);
+		};
+
+		window.addEventListener("message", onMessage);
+		// 用户手动关掉弹窗时结束等待，避免按钮一直停在“登录中”
+		pollTimer = window.setInterval(() => {
+			if (!popup.closed) return;
+			cleanup();
+			reject(new Error(i18n(I18nKey.gbLoginFailed)));
+		}, POPUP_CLOSED_POLL_INTERVAL);
+	});
+}
+
+export function readWalineLoginToken(href: string): string | null {
+	const token = new URL(href).searchParams.get("token");
+	return token || null;
+}
+
+export function removeWalineLoginToken(): void {
+	const url = new URL(window.location.href);
+	if (!url.searchParams.has("token")) return;
+	url.searchParams.delete("token");
+	window.history.replaceState(
+		window.history.state,
+		"",
+		`${url.pathname}${url.search}${url.hash}`,
+	);
+}
+
+/** 用回跳带回的 token 换取用户信息，校验通过才认为登录成功 */
+async function verifyWalineLoginToken(
+	token: string,
+): Promise<GuestbookAuthUser> {
+	if (!commentServerURL)
+		throw new Error(i18n(I18nKey.gbServerNotConfiguredLogin));
+	const response = await fetch(
+		`${commentServerURL.replace(/\/+$/u, "")}/api/token?lang=${encodeURIComponent(commentLang)}`,
+		{ headers: { Authorization: `Bearer ${token}` } },
+	);
+	if (!response.ok) throw new Error(i18n(I18nKey.gbLoginVerifyFailed));
+
+	const result = (await response.json()) as {
+		errno: number;
+		errmsg?: string;
+		data?: unknown;
+	};
+	const user =
+		result.errno === 0 && result.data && typeof result.data === "object"
+			? { ...(result.data as Record<string, unknown>), token, remember: false }
+			: null;
+	if (!isStoredAuthUser(user)) {
+		throw new Error(result.errmsg || i18n(I18nKey.gbLoginExpired));
+	}
 	return user;
+}
+
+let pendingLoginRestore: {
+	token: string;
+	promise: Promise<GuestbookAuthUser>;
+} | null = null;
+
+/** 是否是同源的站内弹窗；跨源 opener 不接收登录回传，也不关闭自身窗口 */
+function isSameOriginPopup(): boolean {
+	if (!window.opener || window.opener === window) return false;
+	try {
+		return window.opener.location.origin === window.location.origin;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * 校验回跳带回的 token 并落盘登录态，成功后清掉地址栏里的 token。
+ * 布局层与评论区/留言板可能同时触发，同一个 token 复用同一个 Promise，
+ * 避免重复校验；失败结果也保留，让后挂载的组件能读到同一条报错。
+ */
+export function restoreWalineLoginToken(
+	token: string,
+): Promise<GuestbookAuthUser> {
+	if (pendingLoginRestore?.token === token) {
+		return pendingLoginRestore.promise;
+	}
+	const promise = (async () => {
+		try {
+			const user = await verifyWalineLoginToken(token);
+			saveCommentAuthUser(user);
+			// 弹窗经 redirect 带着 token 回到博客页时，由该弹出窗口把登录结果回传并自行关闭；
+			// 移动端整页跳转没有 opener，不会走到这里
+			if (isSameOriginPopup()) {
+				window.opener.postMessage(
+					{ type: "userInfo", data: user },
+					window.location.origin,
+				);
+				window.close();
+			}
+			return user;
+		} finally {
+			removeWalineLoginToken();
+		}
+	})();
+	pendingLoginRestore = { token, promise };
+	return promise;
+}
+
+/** 供全站初始化调用：地址栏没有 token 时直接返回空 */
+export function restoreWalineLoginFromUrl(): Promise<GuestbookAuthUser | null> {
+	const token = readWalineLoginToken(window.location.href);
+	if (!token) return Promise.resolve(null);
+	if (commentLoginMode === "disable") {
+		removeWalineLoginToken();
+		return Promise.resolve(null);
+	}
+	return restoreWalineLoginToken(token);
 }
 
 type LikedRecords = Record<string, number[]>;

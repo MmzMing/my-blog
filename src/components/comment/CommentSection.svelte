@@ -17,13 +17,16 @@ import {
 	forgetLikedId,
 	getCommentErrorMessage,
 	likeComment,
-	loginCommentUser,
+	loginWalineUser,
 	pinComment,
 	readCommentAuthUser,
 	readCommentProfile,
 	readLikedIds,
+	readWalineLoginToken,
 	rememberLikedId,
 	removeComment,
+	removeWalineLoginToken,
+	restoreWalineLoginToken,
 	saveCommentAuthUser,
 	saveCommentProfile,
 	setCommentStatus,
@@ -316,24 +319,43 @@ async function handleStatus(
 	}
 }
 
+function applyAuthUser(user: GuestbookAuthUser): void {
+	authUser = user;
+	const nextProfile = {
+		nick: user.display_name,
+		mail: user.email ?? "",
+		link: user.url ?? "",
+	};
+	profile = nextProfile;
+	saveCommentProfile(nextProfile);
+}
+
 async function handleLogin(): Promise<void> {
+	if (isLoggingIn) return;
 	isLoggingIn = true;
 	composerError = "";
 	try {
-		const user = await loginCommentUser();
+		const user = await loginWalineUser();
 		saveCommentAuthUser(user);
-		authUser = user;
-		const nextProfile = {
-			nick: user.display_name,
-			mail: user.email ?? "",
-			link: user.url ?? "",
-		};
-		profile = nextProfile;
-		saveCommentProfile(nextProfile);
+		applyAuthUser(user);
 		await loadFirst(sort);
 	} catch (caught) {
 		composerError =
 			getCommentErrorMessage(caught) || i18n(I18nKey.gbLoginFailed);
+	} finally {
+		isLoggingIn = false;
+	}
+}
+
+async function restoreReturnedLogin(token: string): Promise<void> {
+	isLoggingIn = true;
+	try {
+		const user = await restoreWalineLoginToken(token);
+		applyAuthUser(user);
+		composerError = "";
+	} catch (caught) {
+		composerError =
+			getCommentErrorMessage(caught) || i18n(I18nKey.gbLoginVerifyFailed);
 	} finally {
 		isLoggingIn = false;
 	}
@@ -366,7 +388,16 @@ onMount(() => {
 	profile = readCommentProfile();
 	authUser = readCommentAuthUser();
 	likedIds = readLikedIds(path);
-	void loadFirst(sort);
+	const returnedToken = readWalineLoginToken(window.location.href);
+	if (returnedToken && commentLoginMode !== "disable") {
+		void (async () => {
+			await restoreReturnedLogin(returnedToken);
+			await loadFirst(sort);
+		})();
+	} else {
+		if (returnedToken) removeWalineLoginToken();
+		void loadFirst(sort);
+	}
 	return () => {
 		requestController?.abort();
 	};
