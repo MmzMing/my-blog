@@ -1,5 +1,6 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { homeConfig } from "@/config";
 import type { HeroMosaicConfig } from "@/types/config";
 import { initHomeHeroDialogue } from "@/utils/home-hero-dialogue";
 import {
@@ -32,13 +33,6 @@ const COVER_CLOSE_TIME = 0.4;
 const COVER_CLOSE_DURATION = 0.2;
 const COVER_CORNER_DURATION = 0.1;
 const COVER_FLIP_FADE = 0.26;
-/** 舞台缝线随翻面浮出的时长 */
-const COVER_SEAM_FADE = 0.5;
-/** 翻牌刚侧过来就让舞台上的句子接住卡背。 */
-const COVER_STAGE_SHOW = 0.06;
-/** 翻回封面时，等卡面快转正再收掉句子。 */
-const COVER_STAGE_HIDE_TIME = COVER_FLIP_FADE;
-const COVER_STAGE_HIDE = 0.18;
 const COVER_HOVER_DURATION = 1000;
 const COVER_HOVER_KEYFRAMES: Keyframe[] = [
 	{ offset: 0, transform: "rotateX(0deg)" },
@@ -86,10 +80,6 @@ const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
 	[PHOTO_SETTLE_END, 0.794],
 	[INTERACTION_HOLD_START, HERO_DOLL_END_SHARE],
 ];
-/** 追赶补间与底部横向画卷同一手感：时长随差值伸缩，小幅滚动约 0.14s 贴上，不拖尾也不瞬跳 */
-const CATCH_UP_RATE = 1.02;
-const MIN_CATCH_UP_DURATION = 0.14;
-const MAX_CATCH_UP_DURATION = 0.62;
 let initialReloadHandled = false;
 
 /**
@@ -311,6 +301,7 @@ export function mountHomeHero(): () => void {
 		}),
 	);
 	let timeline: ReturnType<typeof gsap.timeline> | null = null;
+	let scrubTween: ReturnType<typeof gsap.to> | null = null;
 	const scrollMotion = { progress: 0 };
 	let measuredPinDistance = 0;
 	let syncHeroScroll: (() => void) | null = null;
@@ -493,20 +484,20 @@ export function mountHomeHero(): () => void {
 			config.mosaic.desktopMinViewports,
 		);
 
-	/** head 是预算表占比的基准长度（保持原公式），tail 是玩偶入场完成后的固定驻留距离 */
-	const getScrollBudget = () => {
+	/** 预算表占比的基准长度 head（保持原公式：总行程扣掉配置的固定尾部驻留） */
+	const getBudgetHead = (): number => {
 		const total = getBaseScrollDistance();
 		const tail = Math.min(
 			Math.max(0, config.mosaic.desktopDialogueTailDistance),
 			total * 0.4,
 		);
-		return { total, head: total - tail, tail };
+		return total - tail;
 	};
 
 	const mapScrollProgressToTimelineProgress = (scrollProgress: number) => {
 		const progress = Math.min(1, Math.max(0, scrollProgress));
 		const duration = Math.max(0.001, timeline?.duration() ?? 1);
-		const { head } = getScrollBudget();
+		const head = getBudgetHead();
 		const lastBudget = HERO_SCROLL_BUDGET[HERO_SCROLL_BUDGET.length - 1];
 		// 用实际滚动像素换算占 head 的比例：整图铺满之前的映射与原先逐像素一致
 		const distance = progress * Math.max(1, measuredPinDistance);
@@ -666,13 +657,13 @@ export function mountHomeHero(): () => void {
 		);
 
 		// 钉住交给原生 position: sticky，ScrollTrigger 不再搬动 hero；进度直接读 window.scrollY，
-		// 追赶用与底部横向画卷一致的 quickTo 自适应时长，避免固定时长 scrub 反复重启造成的顿挫
+		// 追赶与整页滚轮共用 homeConfig.inertia：固定时长补间 + resetTo 连续改目标，保留惯性滑行余韵
 		const pinRange = { start: 0, end: 1, height: hero.offsetHeight };
 		const measureStickyRange = (): void => {
 			if (!track) {
 				measuredPinDistance = Math.max(
 					1,
-					getScrollBudget().head * HERO_DOLL_END_SHARE,
+					getBudgetHead() * HERO_DOLL_END_SHARE,
 				);
 			} else {
 				measuredPinDistance = Math.max(
@@ -688,15 +679,26 @@ export function mountHomeHero(): () => void {
 		};
 		measureStickyRange();
 
-		let stageTarget = 0;
-		const advanceStage = gsap.quickTo(scrollMotion, "progress", {
-			duration: MAX_CATCH_UP_DURATION,
-			ease: "power3.out",
+		const initialProgress = Math.min(
+			1,
+			Math.max(
+				0,
+				(window.scrollY - pinRange.start) / Math.max(1, measuredPinDistance),
+			),
+		);
+		scrollMotion.progress = initialProgress;
+		scrubTween = gsap.to(scrollMotion, {
+			progress: initialProgress,
+			ease: homeConfig.inertia.ease,
+			duration: homeConfig.inertia.duration,
+			paused: true,
 			onUpdate: () => renderTimelineForScroll(scrollMotion.progress),
 		});
+		renderTimelineForScroll(scrollMotion.progress);
 
+		let lastTarget = initialProgress;
 		const syncScroll = (): void => {
-			if (disposed || !timeline) return;
+			if (disposed || !timeline || !scrubTween) return;
 			// 兜底：滚动离开顶端就播封面翻面，不依赖滚轮拦截是否生效
 			if (window.scrollY > pinRange.start + 2) startCoverFlip?.();
 			if (coverFrozen) return;
@@ -705,38 +707,19 @@ export function mountHomeHero(): () => void {
 				1,
 				Math.max(0, (y - pinRange.start) / Math.max(1, measuredPinDistance)),
 			);
-			if (target !== stageTarget) {
-				stageTarget = target;
-				advanceStage(target).duration(
-					Math.min(
-						MAX_CATCH_UP_DURATION,
-						Math.max(
-							MIN_CATCH_UP_DURATION,
-							Math.abs(target - scrollMotion.progress) * CATCH_UP_RATE,
-						),
-					),
-				);
+			if (target !== lastTarget) {
+				lastTarget = target;
+				scrubTween.resetTo("progress", target, scrollMotion.progress);
 			}
-			// 整段滚出视口后直接落到端点，不在屏外继续追赶
+			// 整段滚出视口后直接落到端点，不在屏外继续惯性补间（progress(1) 会触发 onUpdate 渲染）
 			if (
 				scrollMotion.progress !== target &&
 				(y >= pinRange.end + pinRange.height || y < pinRange.start)
 			) {
-				advanceStage.tween.progress(1, true).pause();
-				renderTimelineForScroll(scrollMotion.progress);
+				scrubTween.progress(1);
 			}
 		};
 		syncHeroScroll = syncScroll;
-
-		scrollMotion.progress = Math.min(
-			1,
-			Math.max(
-				0,
-				(window.scrollY - pinRange.start) / Math.max(1, measuredPinDistance),
-			),
-		);
-		stageTarget = scrollMotion.progress;
-		renderTimelineForScroll(scrollMotion.progress);
 
 		const handleRefresh = (): void => {
 			measureStickyRange();
@@ -752,7 +735,7 @@ export function mountHomeHero(): () => void {
 			"abort",
 			() => {
 				ScrollTrigger.removeEventListener("refresh", handleRefresh);
-				advanceStage.tween.kill();
+				scrubTween?.kill();
 				syncHeroScroll = null;
 			},
 			{ once: true },
@@ -765,8 +748,8 @@ export function mountHomeHero(): () => void {
 	/**
 	 * 封面翻面：停在顶端时往下滑 = 整面卡翻成背景；往上滑 = 翻回第一形态。
 	 *
-	 * 正向翻面期间锁住顶端，避免卡片未翻完时拼合进度先跑；翻回封面不锁滚动，
-	 * 继续往下滚会立即中止翻回并回到舞台态，各卡以随机顺序起转并收拢卡缝。
+	 * 两个方向一旦起翻都在顶端播完，途中不响应反向滚轮取消动作，各卡以随机顺序
+	 * 起转并收拢卡缝。区别只在翻回封面时内部时间线平滑归位，不硬拽回第 0 帧。
 	 */
 	const setupCoverFlip = () => {
 		if (!cover) return;
@@ -781,7 +764,6 @@ export function mountHomeHero(): () => void {
 		const signal = abortController.signal;
 		let form: "cover" | "stage" = "cover";
 		let isAnimating = false;
-		let flippingToStage = true;
 		let touchStartY = 0;
 
 		const hoverAnimations = new Map<HTMLElement, Animation>();
@@ -803,27 +785,27 @@ export function mountHomeHero(): () => void {
 		let freezeFrame = 0;
 		const freezeScroll = () => {
 			freezeFrame = 0;
-			if (!isAnimating || !flippingToStage) return;
+			if (!isAnimating) return;
 			if (window.scrollY !== 0) window.scrollTo(0, 0);
 			freezeFrame = requestAnimationFrame(freezeScroll);
 		};
 
 		const lock = (toStage: boolean) => {
 			isAnimating = true;
-			flippingToStage = toStage;
 			coverFrozen = toStage;
 			stopHover();
 			window.scrollTo(0, 0);
-			// 只有正向翻面需要把拼合钉在 0 并锁住滚动；翻回封面由追赶补间跟随 scrollY 平滑归位
+			// 只有正向翻面把拼合钉在 0；翻回封面让内部时间线顺着 scrub 惯性平滑归位
 			if (toStage) {
+				scrubTween?.pause();
 				scrollMotion.progress = 0;
 				renderTimelineForScroll(0);
-				// 只靠 preventDefault 不够稳：不可取消的滚轮、键盘、拖滚动条都能绕过，
-				// 所以动画期间每帧再把位置按回 0，舞台停住时视觉本来就停在原处
-				if (!freezeFrame) freezeFrame = requestAnimationFrame(freezeScroll);
 			} else {
 				syncHeroScroll?.();
 			}
+			// 只靠 preventDefault 不够稳：不可取消的滚轮、触控板惯性、拖滚动条都能绕过，
+			// 动画期间每帧把位置稳回顶端，保证翻面一次播完不被外部滚动打断
+			if (!freezeFrame) freezeFrame = requestAnimationFrame(freezeScroll);
 		};
 
 		const unlock = () => {
@@ -838,10 +820,15 @@ export function mountHomeHero(): () => void {
 
 		if (puzzleSeams) gsap.set(puzzleSeams, { opacity: 0 });
 
-		// 两个方向都让卡片越过落点再回弹。返回时先显露铺平的背面再翻开。
+		// 卡背在精确 -180°、卡缝为 0 时与舞台底纹/句子/准星逐像素重合，交接用同一帧原子切换，
+		// 不做叠化，避免两层略偏几像素重影以及封面 opacity<1 触发的 3D 扁平化跳变。
 		const createCoverTurn = (toStage: boolean) => {
 			const turnAt = toStage ? 0 : COVER_FLIP_FADE;
 			const spacing = toStage ? 0 : 1;
+			const cardsEnd =
+				turnAt + COVER_FLIP_DURATION + (cards.length - 1) * COVER_FLIP_STAGGER;
+			// 正向等全部卡牌停转后交接；反向起翻第一帧对齐换到卡背，翻牌全程不露舞台底
+			const handoffAt = toStage ? cardsEnd : 0;
 			const flip = gsap.timeline({
 				paused: true,
 				onComplete: () => {
@@ -873,36 +860,33 @@ export function mountHomeHero(): () => void {
 				{ "--cover-corners": spacing, duration: COVER_CORNER_DURATION },
 				toStage ? COVER_CLOSE_TIME + COVER_CLOSE_DURATION : turnAt,
 			);
-			flip.to(
+			flip.set(cards, { rotateX: -180, immediateRender: false }, handoffAt);
+			flip.set(
 				cover,
 				{
 					autoAlpha: toStage ? 0 : 1,
-					duration: COVER_FLIP_FADE,
-					ease: "power1.out",
+					immediateRender: false,
 				},
-				toStage ? flip.duration() : 0,
+				handoffAt,
 			);
 			if (puzzleSeams) {
-				flip.to(
+				flip.set(
 					puzzleSeams,
 					{
 						opacity: toStage ? 1 : 0,
-						duration: COVER_SEAM_FADE,
-						ease: "power1.out",
+						immediateRender: false,
 					},
-					toStage ? 0 : flip.duration() - COVER_SEAM_FADE,
+					handoffAt,
 				);
 			}
-			// 舞台只接住卡背上的句子，图片由滚动进度控制。
 			if (mosaicGrid) {
-				flip.to(
+				flip.set(
 					mosaicGrid,
 					{
 						autoAlpha: toStage ? 1 : 0,
-						duration: toStage ? COVER_STAGE_SHOW : COVER_STAGE_HIDE,
-						ease: "power1.out",
+						immediateRender: false,
 					},
-					toStage ? 0 : COVER_STAGE_HIDE_TIME,
+					handoffAt,
 				);
 			}
 			return flip;
@@ -934,12 +918,6 @@ export function mountHomeHero(): () => void {
 			back.restart();
 		};
 
-		// 翻回封面途中用户又往下滚：立即停掉回翻并恢复到舞台终态，让滚动无缝继续
-		const abortBackToStage = () => {
-			back.pause();
-			skipToStage();
-			unlock();
-		};
 		startCoverFlip = playForward;
 
 		for (const card of cards) {
@@ -956,7 +934,7 @@ export function mountHomeHero(): () => void {
 			// 指针停在可滚列表（歌单、站点浮层、导航菜单）上时，这一下归列表消化
 			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
-				if (flippingToStage) event.preventDefault();
+				event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -980,7 +958,7 @@ export function mountHomeHero(): () => void {
 			// 触点落在可滚列表里，纵向滑动同样交给列表
 			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
-				if (flippingToStage) event.preventDefault();
+				event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -1014,7 +992,7 @@ export function mountHomeHero(): () => void {
 				return;
 			}
 			if (isAnimating) {
-				if (flippingToStage) event.preventDefault();
+				event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -1040,14 +1018,10 @@ export function mountHomeHero(): () => void {
 		});
 		window.addEventListener("keydown", handleKeydown, { signal });
 
-		// 正向翻面期间不管滚动从哪来都按回顶端；翻回封面时不拦截，一旦向下滚离顶端就交还滚动
+		// 翻面期间不管滚动从哪来都稳回顶端，保证动画一次播完不被滚动打断
 		const handleScroll = () => {
 			if (isAnimating) {
-				if (flippingToStage) {
-					if (window.scrollY !== 0) window.scrollTo(0, 0);
-				} else if (window.scrollY > 1) {
-					abortBackToStage();
-				}
+				if (window.scrollY !== 0) window.scrollTo(0, 0);
 				return;
 			}
 			if (window.scrollY > 0) playForward();
@@ -1095,6 +1069,7 @@ export function mountHomeHero(): () => void {
 			reloadResetFrame = 0;
 			if (disposed) return;
 			window.scrollTo(0, 0);
+			scrubTween?.pause();
 			scrollMotion.progress = 0;
 			renderTimelineForScroll(0);
 			requestScrollTriggerRefresh(ScrollTrigger);
@@ -1122,6 +1097,7 @@ export function mountHomeHero(): () => void {
 		}
 		links?.removeAttribute("d");
 		links?.style.removeProperty("opacity");
+		scrubTween = null;
 		timeline = null;
 		delete hero.dataset.heroMounted;
 	};

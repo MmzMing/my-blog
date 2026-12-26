@@ -29,9 +29,8 @@ const { main, overlay } = hero.photo;
 const photos = overlay?.image ? [main, overlay] : [main];
 
 // 轨道占位与控制器里 head * 最后一档占比 + tail 同一公式（svh 在桌面等于视口高），JS 未挂载时高度也已就位
-const mosaicConfig = hero.mosaic;
-const baseDistance = `max(${mosaicConfig.desktopScrollDistance}px, ${mosaicConfig.desktopMinViewports * 100}svh)`;
-const tailDistance = `min(${mosaicConfig.desktopDialogueTailDistance}px, calc(${baseDistance} * 0.4))`;
+const baseDistance = `max(${hero.mosaic.desktopScrollDistance}px, ${hero.mosaic.desktopMinViewports * 100}svh)`;
+const tailDistance = `min(${hero.mosaic.desktopDialogueTailDistance}px, calc(${baseDistance} * 0.4))`;
 const pinDistanceExpr = `calc((${baseDistance} - ${tailDistance}) * ${HERO_DOLL_END_SHARE} + ${tailDistance})`;
 ---
 
@@ -129,16 +128,22 @@ const pinDistanceExpr = `calc((${baseDistance} - ${tailDistance}) * ${HERO_DOLL_
 
 <script>
 	import { mountHomeHero } from "@/utils/home-hero-controller";
+	import { mountHomeScrollInertia } from "@/utils/home-scroll-inertia-controller";
 	import { bindHomeLayer } from "@/utils/home-lifecycle";
 
 	let cleanupHomeHero: (() => void) | null = null;
+	let cleanupScrollInertia: (() => void) | null = null;
 
 	bindHomeLayer("hero", {
 		media: "(min-width: 769px)",
 		boot: () => {
 			cleanupHomeHero = mountHomeHero();
+			// 在 hero 之后挂载，保证封面翻牌先拦截滚轮（defaultPrevented）再由整页惯性接管
+			cleanupScrollInertia = mountHomeScrollInertia();
 		},
 		teardown: () => {
+			cleanupScrollInertia?.();
+			cleanupScrollInertia = null;
 			cleanupHomeHero?.();
 			cleanupHomeHero = null;
 		},

@@ -317,7 +317,6 @@ export type HeroMosaicConfig = {
 	rows: number;
 	columns: number;
 	seed: number;
-	scrub: number;
 	desktopScrollDistance: number;
 	/** 对话框完成后保留的固定滚动距离。 */
 	desktopDialogueTailDistance: number;
@@ -352,6 +351,13 @@ export type HomeConfig = {
 	displayName?: string; // 首页展示名字（如 MmMing）
 	occupation?: string; // 职业/身份标签（如 后端开发 / 技术博主）
 	bio?: string | string[];
+	/** 首页桌面端统一惯性滑行：首屏内部时间线与整页滚轮滑行共用，只在这里改 */
+	inertia: {
+		/** 补间时长（秒） */
+		duration: number;
+		/** GSAP 缓动名（如 "expo"、"power2.out"） */
+		ease: string;
+	};
 	hero: {
 		mosaic: HeroMosaicConfig;
 		/** 第二屏「订阅与联系」的缩略态平台名，对应 links 中的 name。 */

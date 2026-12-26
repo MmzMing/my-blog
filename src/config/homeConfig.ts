@@ -17,12 +17,17 @@ export const homeConfig: HomeConfig = {
 	// 个人签名（移动端首页与页脚展示首条）
 	bio: ["且视他人之疑目如盏盏鬼火，大胆地去走你的夜路"],
 
+	// 首页桌面端统一惯性滑行：首屏内部动画与整页滚轮滑行共用，改这一处两边一起生效
+	inertia: {
+		duration: 0.45,
+		ease: "expo",
+	},
+
 	hero: {
 		mosaic: {
 			rows: 4,
 			columns: 6,
 			seed: 20260814,
-			scrub: 0.45,
 			// 横向展开、逐行展开和六组拼合各有行程，保留后半段照片与角色的速度
 			desktopScrollDistance: 4750,
 			desktopDialogueTailDistance: 240,
