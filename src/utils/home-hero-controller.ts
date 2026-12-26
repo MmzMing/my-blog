@@ -2,7 +2,10 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { HeroMosaicConfig } from "@/types/config";
 import { initHomeHeroDialogue } from "@/utils/home-hero-dialogue";
-import { getHeroPinEndDistance } from "@/utils/home-hero-motion";
+import {
+	getHeroPinEndDistance,
+	HERO_DOLL_END_SHARE,
+} from "@/utils/home-hero-motion";
 import { lerp, smooth } from "@/utils/island-physics";
 import {
 	isPageLoaderVisible,
@@ -13,7 +16,7 @@ import { scrollConsumedBy } from "@/utils/scroll-utils";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const ALBUM_INTERVAL = 5400;
+const ALBUM_INTERVAL = 2500;
 /**
  * elastic.out(0.8, 0.4) 走到 62% 时卡牌已经贴在背面（差值 0.15°），之后只剩 ±1° 的微弹，
  * 肉眼几乎看不出。只取到落点这一段：缓动取前 62%，时长同比从 1.3s 缩到 0.81s，
@@ -44,15 +47,17 @@ const COVER_HOVER_KEYFRAMES: Keyframe[] = [
 	{ offset: 0.8, transform: "rotateX(-350deg)" },
 	{ offset: 1, transform: "rotateX(-360deg)" },
 ];
-const DIALOGUE_REVEAL_TIME = 1.23;
-const DIALOGUE_REVEAL_DURATION = 0.11;
-const GREETING_REVEAL_TIME = DIALOGUE_REVEAL_TIME + 0.03;
-const INTERACTION_HOLD_START = DIALOGUE_REVEAL_TIME + DIALOGUE_REVEAL_DURATION;
 /** 拼合后画面铺开，回纹沿着纸边展开。 */
 const GUIDE_REVEAL_TIME = 0.75;
 const GUIDE_REVEAL_DURATION = 0.16;
 const PHOTO_SETTLE_DURATION = 0.36;
-const INTRO_REVEAL_TIME = GUIDE_REVEAL_TIME + PHOTO_SETTLE_DURATION - 0.045;
+const PHOTO_SETTLE_END = GUIDE_REVEAL_TIME + PHOTO_SETTLE_DURATION;
+const INTRO_REVEAL_TIME = PHOTO_SETTLE_END - 0.045;
+/** 玩偶紧接整图铺满淡入，与放大收尾衔接，不留无补间的滚动空档 */
+const DIALOGUE_REVEAL_TIME = PHOTO_SETTLE_END;
+const DIALOGUE_REVEAL_DURATION = 0.11;
+const GREETING_REVEAL_TIME = DIALOGUE_REVEAL_TIME + 0.03;
+const INTERACTION_HOLD_START = DIALOGUE_REVEAL_TIME + DIALOGUE_REVEAL_DURATION;
 // 翻面后先留给文字一拍。横条成形、拉开、分行与归位分别占用独立的滚动距离。
 const STRIP_READY = 0.09;
 const STRIP_OPEN = 0.2;
@@ -62,7 +67,11 @@ const ASSEMBLE_END = 0.72;
 const GROUP_SIZE = 4;
 const GROUP_STAGGER = 0.055;
 const GROUP_DURATION = 1.2;
-/** [时间线时刻, 扣掉尾部驻留后的累计滚动占比] */
+/**
+ * [时间线时刻, 占预算基准长度 head 的滚动占比]
+ * 整图铺满（0.794）之前的占比与基准长度保持原值，前半段各动画的滚动位置不受影响；
+ * 玩偶淡入压在铺满之后的一小段内完成，最后一项占比即玩偶入场的终点。
+ */
 const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
 	[0, 0],
 	[STRIP_READY, 0.08],
@@ -74,12 +83,13 @@ const HERO_SCROLL_BUDGET: ReadonlyArray<readonly [number, number]> = [
 	// 纸面开始显现
 	[0.91, 0.686],
 	// 整图铺满纸面
-	[1.11, 0.794],
-	// 题字与署名出现
-	[DIALOGUE_REVEAL_TIME, 0.854],
-	// 玩偶在左下角原位淡入，随后保留交互驻留。
-	[INTERACTION_HOLD_START, 1],
+	[PHOTO_SETTLE_END, 0.794],
+	[INTERACTION_HOLD_START, HERO_DOLL_END_SHARE],
 ];
+/** 追赶补间与底部横向画卷同一手感：时长随差值伸缩，小幅滚动约 0.14s 贴上，不拖尾也不瞬跳 */
+const CATCH_UP_RATE = 1.02;
+const MIN_CATCH_UP_DURATION = 0.14;
+const MAX_CATCH_UP_DURATION = 0.62;
 let initialReloadHandled = false;
 
 /**
@@ -301,7 +311,9 @@ export function mountHomeHero(): () => void {
 		}),
 	);
 	let timeline: ReturnType<typeof gsap.timeline> | null = null;
-	let scrollDriver: ReturnType<typeof gsap.to> | null = null;
+	const scrollMotion = { progress: 0 };
+	let measuredPinDistance = 0;
+	let syncHeroScroll: (() => void) | null = null;
 	/** 翻面期间冻住拼合进度，翻完才解冻 */
 	let coverFrozen = false;
 	/** 由 setupCoverFlip 写入，滚动一有进度就由 ScrollTrigger 兜底触发 */
@@ -481,48 +493,43 @@ export function mountHomeHero(): () => void {
 			config.mosaic.desktopMinViewports,
 		);
 
-	/** 尾部驻留（角色到位后）用配置里的固定距离，其余按预算表分摊 */
+	/** head 是预算表占比的基准长度（保持原公式），tail 是玩偶入场完成后的固定驻留距离 */
 	const getScrollBudget = () => {
 		const total = getBaseScrollDistance();
 		const tail = Math.min(
 			Math.max(0, config.mosaic.desktopDialogueTailDistance),
 			total * 0.4,
 		);
-		return { total, head: total - tail };
+		return { total, head: total - tail, tail };
 	};
-
-	const getPinDistance = () => getScrollBudget().total;
 
 	const mapScrollProgressToTimelineProgress = (scrollProgress: number) => {
 		const progress = Math.min(1, Math.max(0, scrollProgress));
 		const duration = Math.max(0.001, timeline?.duration() ?? 1);
-		const { total, head } = getScrollBudget();
-		const distance = progress * total;
+		const { head } = getScrollBudget();
+		const lastBudget = HERO_SCROLL_BUDGET[HERO_SCROLL_BUDGET.length - 1];
+		// 用实际滚动像素换算占 head 的比例：整图铺满之前的映射与原先逐像素一致
+		const distance = progress * Math.max(1, measuredPinDistance);
+		const ratio = Math.min(
+			lastBudget[1],
+			Math.max(0, distance / Math.max(1, head)),
+		);
 
-		// 尾部驻留：角色已到位，剩下的滚动只让时间线走完末尾的静置段
-		if (distance >= head) {
-			const span = Math.max(0.0001, duration - INTERACTION_HOLD_START);
-			const local = Math.min(1, (distance - head) / Math.max(1, total - head));
-			return Math.min(1, (INTERACTION_HOLD_START + span * local) / duration);
-		}
-
-		const ratio = distance / Math.max(1, head);
-		let time = HERO_SCROLL_BUDGET[0][0];
+		// ratio 到最后一项后停在玩偶入场完成时刻，尾部驻留不再推进空时间线
 		for (let index = 1; index < HERO_SCROLL_BUDGET.length; index += 1) {
 			const [endTime, endShare] = HERO_SCROLL_BUDGET[index];
 			if (ratio > endShare) continue;
 			const [startTime, startShare] = HERO_SCROLL_BUDGET[index - 1];
 			const span = endShare - startShare;
 			const local = span > 0 ? (ratio - startShare) / span : 1;
-			time = startTime + (endTime - startTime) * local;
-			break;
+			const time = startTime + (endTime - startTime) * local;
+			return Math.min(1, Math.max(0, time / duration));
 		}
-		return Math.min(1, Math.max(0, time / duration));
+		return Math.min(1, Math.max(0, lastBudget[0] / duration));
 	};
 
 	const renderTimelineForScroll = (scrollProgress: number) => {
-		// 翻面期间把拼合进度钉在 0：不管滚动是滚轮、滚动条还是脚本触发的，
-		// 都不会和翻面同时推进，翻完再由 startCoverFlip 把滚动位置拉回起点。
+		// 仅封面正向翻面期间把拼合进度钉在 0；翻回封面交给 scrub 平滑收回，避免瞬移跳帧
 		if (coverFrozen) {
 			timeline?.totalProgress(0);
 			renderTiles(0);
@@ -546,6 +553,7 @@ export function mountHomeHero(): () => void {
 
 	const buildTimeline = () => {
 		if (!mosaic || !mosaicComplete || !mosaicGrid || tiles.length === 0) return;
+		const track = hero.closest<HTMLElement>("[data-hero-track]");
 
 		measureMosaic();
 		gsap.set(mosaic, { scale: 1 });
@@ -657,52 +665,108 @@ export function mountHomeHero(): () => void {
 			INTERACTION_HOLD_START,
 		);
 
-		const scrollState = { progress: 0 };
-		scrollDriver = gsap.to(scrollState, {
-			progress: 1,
-			duration: 1,
-			ease: "none",
-			paused: true,
-			onUpdate: () => renderTimelineForScroll(scrollState.progress),
+		// 钉住交给原生 position: sticky，ScrollTrigger 不再搬动 hero；进度直接读 window.scrollY，
+		// 追赶用与底部横向画卷一致的 quickTo 自适应时长，避免固定时长 scrub 反复重启造成的顿挫
+		const pinRange = { start: 0, end: 1, height: hero.offsetHeight };
+		const measureStickyRange = (): void => {
+			if (!track) {
+				measuredPinDistance = Math.max(
+					1,
+					getScrollBudget().head * HERO_DOLL_END_SHARE,
+				);
+			} else {
+				measuredPinDistance = Math.max(
+					1,
+					track.offsetHeight - hero.offsetHeight,
+				);
+			}
+			pinRange.start = track
+				? track.getBoundingClientRect().top + window.scrollY
+				: 0;
+			pinRange.height = hero.offsetHeight;
+			pinRange.end = pinRange.start + measuredPinDistance;
+		};
+		measureStickyRange();
+
+		let stageTarget = 0;
+		const advanceStage = gsap.quickTo(scrollMotion, "progress", {
+			duration: MAX_CATCH_UP_DURATION,
+			ease: "power3.out",
+			onUpdate: () => renderTimelineForScroll(scrollMotion.progress),
 		});
 
-		const heroScrollTrigger = ScrollTrigger.create({
-			id: "home-hero-two-layer",
-			trigger: hero,
-			start: "top top",
-			end: () => `+=${getPinDistance()}`,
-			pin: hero,
-			pinSpacing: true,
-			scrub: config.mosaic.scrub,
-			anticipatePin: 1,
-			animation: scrollDriver,
-			invalidateOnRefresh: true,
-			onRefresh: (self) => {
-				// refreshInit 时 pin 可能还锁着旧宽度，必须等 pin 恢复新布局后再测量。
-				animationContext.add(refreshMosaicGeometry);
-				self.update();
-				renderTimelineForScroll(scrollDriver?.progress() ?? self.progress);
-			},
-			onUpdate: (self) => {
-				// 兜底：滚动进度只要起步就先播翻面，不依赖滚轮拦截是否生效
-				if (self.progress > 0.0005) startCoverFlip?.();
-				if (!scrollDriver) renderTimelineForScroll(self.progress);
-			},
-		});
+		const syncScroll = (): void => {
+			if (disposed || !timeline) return;
+			// 兜底：滚动离开顶端就播封面翻面，不依赖滚轮拦截是否生效
+			if (window.scrollY > pinRange.start + 2) startCoverFlip?.();
+			if (coverFrozen) return;
+			const y = window.scrollY;
+			const target = Math.min(
+				1,
+				Math.max(0, (y - pinRange.start) / Math.max(1, measuredPinDistance)),
+			);
+			if (target !== stageTarget) {
+				stageTarget = target;
+				advanceStage(target).duration(
+					Math.min(
+						MAX_CATCH_UP_DURATION,
+						Math.max(
+							MIN_CATCH_UP_DURATION,
+							Math.abs(target - scrollMotion.progress) * CATCH_UP_RATE,
+						),
+					),
+				);
+			}
+			// 整段滚出视口后直接落到端点，不在屏外继续追赶
+			if (
+				scrollMotion.progress !== target &&
+				(y >= pinRange.end + pinRange.height || y < pinRange.start)
+			) {
+				advanceStage.tween.progress(1, true).pause();
+				renderTimelineForScroll(scrollMotion.progress);
+			}
+		};
+		syncHeroScroll = syncScroll;
 
-		renderTimelineForScroll(heroScrollTrigger.progress);
-		// 影像层要等 await import("gsap") 之后才建 pin，比这里晚若干微任务。
-		// 立刻 refresh 会按「还没有影像层 .pin-spacer」的文档高度算 pin 起止点，
-		// 攒到下一帧统一 refresh，那时各层的 pin 都已插好。
+		scrollMotion.progress = Math.min(
+			1,
+			Math.max(
+				0,
+				(window.scrollY - pinRange.start) / Math.max(1, measuredPinDistance),
+			),
+		);
+		stageTarget = scrollMotion.progress;
+		renderTimelineForScroll(scrollMotion.progress);
+
+		const handleRefresh = (): void => {
+			measureStickyRange();
+			refreshMosaicGeometry();
+			renderTimelineForScroll(scrollMotion.progress);
+		};
+		ScrollTrigger.addEventListener("refresh", handleRefresh);
+		window.addEventListener("scroll", syncScroll, {
+			passive: true,
+			signal: abortController.signal,
+		});
+		abortController.signal.addEventListener(
+			"abort",
+			() => {
+				ScrollTrigger.removeEventListener("refresh", handleRefresh);
+				advanceStage.tween.kill();
+				syncHeroScroll = null;
+			},
+			{ once: true },
+		);
+
+		// 影像层在异步 import("gsap") 后自建触发器，攒到下一帧统一 refresh 对齐各层文档坐标
 		requestScrollTriggerRefresh(ScrollTrigger);
 	};
 
 	/**
 	 * 封面翻面：停在顶端时往下滑 = 整面卡翻成背景；往上滑 = 翻回第一形态。
 	 *
-	 * 两个方向都是一次性播完的动画：播放期间滚轮 / 触控 / 翻页键全部吃掉，
-	 * 并且持续把滚动按回顶端，pin 的 scrub 时间线不会和翻面同时推进。
-	 * 各卡以随机顺序起转，整组同时向视点靠近并收拢卡缝。
+	 * 正向翻面期间锁住顶端，避免卡片未翻完时拼合进度先跑；翻回封面不锁滚动，
+	 * 继续往下滚会立即中止翻回并回到舞台态，各卡以随机顺序起转并收拢卡缝。
 	 */
 	const setupCoverFlip = () => {
 		if (!cover) return;
@@ -717,6 +781,7 @@ export function mountHomeHero(): () => void {
 		const signal = abortController.signal;
 		let form: "cover" | "stage" = "cover";
 		let isAnimating = false;
+		let flippingToStage = true;
 		let touchStartY = 0;
 
 		const hoverAnimations = new Map<HTMLElement, Animation>();
@@ -738,25 +803,37 @@ export function mountHomeHero(): () => void {
 		let freezeFrame = 0;
 		const freezeScroll = () => {
 			freezeFrame = 0;
-			if (!isAnimating) return;
+			if (!isAnimating || !flippingToStage) return;
 			if (window.scrollY !== 0) window.scrollTo(0, 0);
 			freezeFrame = requestAnimationFrame(freezeScroll);
 		};
 
-		const lock = () => {
+		const lock = (toStage: boolean) => {
 			isAnimating = true;
-			coverFrozen = true;
+			flippingToStage = toStage;
+			coverFrozen = toStage;
 			stopHover();
 			window.scrollTo(0, 0);
-			scrollDriver?.progress(0);
-			// 只靠 preventDefault 不够稳：不可取消的滚轮、键盘、拖滚动条都能绕过，
-			// 所以动画期间每帧再把位置按回 0，pin 期间视觉本来就停在原处
-			if (!freezeFrame) freezeFrame = requestAnimationFrame(freezeScroll);
+			// 只有正向翻面需要把拼合钉在 0 并锁住滚动；翻回封面由追赶补间跟随 scrollY 平滑归位
+			if (toStage) {
+				scrollMotion.progress = 0;
+				renderTimelineForScroll(0);
+				// 只靠 preventDefault 不够稳：不可取消的滚轮、键盘、拖滚动条都能绕过，
+				// 所以动画期间每帧再把位置按回 0，舞台停住时视觉本来就停在原处
+				if (!freezeFrame) freezeFrame = requestAnimationFrame(freezeScroll);
+			} else {
+				syncHeroScroll?.();
+			}
 		};
 
 		const unlock = () => {
 			isAnimating = false;
 			coverFrozen = false;
+			if (freezeFrame) {
+				cancelAnimationFrame(freezeFrame);
+				freezeFrame = 0;
+			}
+			syncHeroScroll?.();
 		};
 
 		if (puzzleSeams) gsap.set(puzzleSeams, { opacity: 0 });
@@ -847,14 +924,21 @@ export function mountHomeHero(): () => void {
 				skipToStage();
 				return;
 			}
-			lock();
+			lock(true);
 			forward.restart();
 		};
 
 		const playBack = () => {
 			if (form !== "stage" || isAnimating) return;
-			lock();
+			lock(false);
 			back.restart();
+		};
+
+		// 翻回封面途中用户又往下滚：立即停掉回翻并恢复到舞台终态，让滚动无缝继续
+		const abortBackToStage = () => {
+			back.pause();
+			skipToStage();
+			unlock();
 		};
 		startCoverFlip = playForward;
 
@@ -872,7 +956,7 @@ export function mountHomeHero(): () => void {
 			// 指针停在可滚列表（歌单、站点浮层、导航菜单）上时，这一下归列表消化
 			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
-				event.preventDefault();
+				if (flippingToStage) event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -896,7 +980,7 @@ export function mountHomeHero(): () => void {
 			// 触点落在可滚列表里，纵向滑动同样交给列表
 			if (scrollConsumedBy(event.target)) return;
 			if (isAnimating) {
-				event.preventDefault();
+				if (flippingToStage) event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -930,7 +1014,7 @@ export function mountHomeHero(): () => void {
 				return;
 			}
 			if (isAnimating) {
-				event.preventDefault();
+				if (flippingToStage) event.preventDefault();
 				return;
 			}
 			if (window.scrollY > 1) return;
@@ -956,11 +1040,14 @@ export function mountHomeHero(): () => void {
 		});
 		window.addEventListener("keydown", handleKeydown, { signal });
 
-		// 动画期间不管滚动从哪来（拖滚动条、脚本、锚点）都按回顶端；
-		// 静止时封面形态一离开顶端就补一次翻面，真跑到中段则直接收掉这层
+		// 正向翻面期间不管滚动从哪来都按回顶端；翻回封面时不拦截，一旦向下滚离顶端就交还滚动
 		const handleScroll = () => {
 			if (isAnimating) {
-				if (window.scrollY !== 0) window.scrollTo(0, 0);
+				if (flippingToStage) {
+					if (window.scrollY !== 0) window.scrollTo(0, 0);
+				} else if (window.scrollY > 1) {
+					abortBackToStage();
+				}
 				return;
 			}
 			if (window.scrollY > 0) playForward();
@@ -987,7 +1074,7 @@ export function mountHomeHero(): () => void {
 			dialogue.setGreetingVisible(true);
 		} else {
 			buildTimeline();
-			// 慢速图片先建立 pin，图片撑出自然高度后再统一刷新几何。
+			// 慢速图片撑出自然高度后再统一刷新几何。
 			if (mosaicImage && !mosaicImage.complete) {
 				mosaicImage.addEventListener(
 					"load",
@@ -995,12 +1082,12 @@ export function mountHomeHero(): () => void {
 					{ once: true, signal: abortController.signal },
 				);
 			}
-			// 翻面是独立的一次性动画，不挂在 scrub 时间线上，放在 pin 建好之后
+			// 翻面是独立的一次性动画，不挂在滚动时间线上，放在轨道与滚动驱动建好之后
 			setupCoverFlip();
 		}
 	});
 
-	// 复位要等 pin 与时间线都建好之后的那一帧，且必须可被卸载取消：
+	// 复位要等轨道与时间线都建好之后的那一帧，且必须可被卸载取消：
 	// 快速离开首页时这一帧若还跑着，会在新页面上 scrollTo(0,0) 并改全局恢复模式。
 	let reloadResetFrame = 0;
 	if (resetAfterReload) {
@@ -1008,9 +1095,8 @@ export function mountHomeHero(): () => void {
 			reloadResetFrame = 0;
 			if (disposed) return;
 			window.scrollTo(0, 0);
-			timeline?.progress(0);
-			scrollDriver?.progress(0);
-			updateSceneState(0);
+			scrollMotion.progress = 0;
+			renderTimelineForScroll(0);
 			requestScrollTriggerRefresh(ScrollTrigger);
 			history.scrollRestoration = "auto";
 		});
@@ -1025,6 +1111,7 @@ export function mountHomeHero(): () => void {
 		coverCleanup = null;
 		stopCoverTextEntrance?.();
 		abortController.abort();
+		syncHeroScroll = null;
 		animationContext.revert();
 		for (const { element, strip } of tiles) {
 			element.style.removeProperty("opacity");
@@ -1035,7 +1122,6 @@ export function mountHomeHero(): () => void {
 		}
 		links?.removeAttribute("d");
 		links?.style.removeProperty("opacity");
-		scrollDriver = null;
 		timeline = null;
 		delete hero.dataset.heroMounted;
 	};

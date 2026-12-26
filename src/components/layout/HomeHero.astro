@@ -5,7 +5,10 @@ import HomeGuideFrame from "@components/layout/HomeGuideFrame.astro";
 import { homeConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import { createHeroPuzzleLayout } from "@/utils/home-hero-motion";
+import {
+	createHeroPuzzleLayout,
+	HERO_DOLL_END_SHARE,
+} from "@/utils/home-hero-motion";
 
 const { hero } = homeConfig;
 const title = homeConfig.displayName || homeConfig.name;
@@ -24,8 +27,19 @@ const runtimeConfig = {
 
 const { main, overlay } = hero.photo;
 const photos = overlay?.image ? [main, overlay] : [main];
+
+// 轨道占位与控制器里 head * 最后一档占比 + tail 同一公式（svh 在桌面等于视口高），JS 未挂载时高度也已就位
+const mosaicConfig = hero.mosaic;
+const baseDistance = `max(${mosaicConfig.desktopScrollDistance}px, ${mosaicConfig.desktopMinViewports * 100}svh)`;
+const tailDistance = `min(${mosaicConfig.desktopDialogueTailDistance}px, calc(${baseDistance} * 0.4))`;
+const pinDistanceExpr = `calc((${baseDistance} - ${tailDistance}) * ${HERO_DOLL_END_SHARE} + ${tailDistance})`;
 ---
 
+<div
+	class="home-hero-track"
+	data-hero-track
+	style={`--home-hero-pin-distance: ${pinDistanceExpr}`}
+>
 <section
 	class="home-hero"
 	id="home-hero"
@@ -111,6 +125,7 @@ const photos = overlay?.image ? [main, overlay] : [main];
 		{photos.map((photo) => <span>{photo.author}</span>)}
 	</div>
 </section>
+</div>
 
 <script>
 	import { mountHomeHero } from "@/utils/home-hero-controller";

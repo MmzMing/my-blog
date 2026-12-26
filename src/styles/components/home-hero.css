@@ -8,6 +8,28 @@ html:has(.home-hero) #top-row {
 	background: transparent;
 }
 
+.home-hero-track {
+	position: relative;
+}
+
+/* 桌面正常动效下用原生 sticky 停住舞台，不依赖 ScrollTrigger 切 fixed；移动端与减弱动效保持普通流 */
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
+	.home-hero-track {
+		width: 100vw;
+		height: calc(100svh + var(--home-hero-pin-distance, 0px));
+		min-height: calc(34rem + var(--home-hero-pin-distance, 0px));
+		margin-right: calc(50% - 50vw);
+		margin-left: calc(50% - 50vw);
+	}
+
+	.home-hero-track > .home-hero {
+		position: sticky;
+		top: 0;
+		margin-right: 0;
+		margin-left: 0;
+	}
+}
+
 .home-hero {
 	--home-hero-ink: oklch(1 0 0);
 	--home-hero-surface: oklch(0.075 0 0);

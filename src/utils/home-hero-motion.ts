@@ -104,6 +104,9 @@ export function createHeroTileLayout({
 	});
 }
 
+/** 玩偶淡入完成点在预算基准长度 head 上的占比，与轨道高度公式共用 */
+export const HERO_DOLL_END_SHARE = 0.85;
+
 export function getHeroPinEndDistance(
 	configuredDistance: number,
 	viewportHeight: number,

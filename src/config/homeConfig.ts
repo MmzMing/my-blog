@@ -82,7 +82,7 @@ export const homeConfig: HomeConfig = {
 	homeBlinds: {
 		enabled: true,
 		reveal: {
-			backgroundImage: "/assets/images/home-blinds/home-blinds-1.avif",
+			backgroundImage: "/assets/images/home-blinds/home-blinds-12.webp",
 			// 第一幕：介绍个人技术站的正文。花括号包裹的词会以主题色高亮，
 			// 普通词随滚动逐个消失，剩下的技术栈词再飞向中央列表；花括号内不要换行。
 			intro: {
@@ -175,7 +175,7 @@ export const homeConfig: HomeConfig = {
 					title: "See you\ndown the\nroad.",
 					description: "月亮升起来的时候，我朝你挥了挥手。",
 					image: "/assets/images/home-blinds/home-blinds-9.avif",
-					sticker: "/assets/images/home-blinds/home-blinds-10.webp",
+					sticker: "/assets/images/home-blinds/home-blinds-13.webp",
 					alt: "暖金色灯光下，少女在人群中微笑",
 					date: "2026 / 09 / 01",
 				},
