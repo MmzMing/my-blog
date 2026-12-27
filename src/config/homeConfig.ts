@@ -178,7 +178,7 @@ export const homeConfig: HomeConfig = {
 				},
 				{
 					title: "See you\ndown the\nroad.",
-					description: "月亮升起来的时候，我朝你挥了挥手。",
+					description: "怎样的我，才能令你骄傲呢？",
 					image: "/assets/images/home-blinds/home-blinds-9.avif",
 					sticker: "/assets/images/home-blinds/home-blinds-13.webp",
 					alt: "暖金色灯光下，少女在人群中微笑",
@@ -186,7 +186,7 @@ export const homeConfig: HomeConfig = {
 				},
 				{
 					title: "And away\nwe go.",
-					description: "下一程，跟着鸽群去看看。",
+					description: "最后这段旅途，能和你一起走，真是太好啦！",
 					image: "/assets/images/home-blinds/home-blinds-11.avif",
 					alt: "阳光洒在海面上，蓝发少女在码头笑着抬手致意",
 				},
