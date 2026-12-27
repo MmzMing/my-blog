@@ -10,6 +10,7 @@
  *
  * 只绑在持久化节点上（Swup 容器外），一次安装全程有效，destroy 清理全部监听与计时器。
  */
+import { setCatCursorEnabled } from "@/utils/cat-cursor-toggle";
 import { PetFace, type PetFrame } from "@/utils/island-pet";
 import {
 	attachedOutlinePoints,
@@ -168,6 +169,8 @@ interface StoredState {
 	pos?: number;
 	/** 左下角悬浮音乐盒子是否显示（缺省开启） */
 	musicBox?: boolean;
+	/** 黑猫鼠标是否开启（缺省开启） */
+	catCursor?: boolean;
 }
 
 /** 收起内容的排版方向：h = 横向长条（贴上 / 下边），v = 竖向长条（贴左 / 右边） */
@@ -387,6 +390,8 @@ export class DynamicIsland {
 	private mediaNatural = 0;
 	/** 左下角悬浮音乐盒子显示开关（缺省开启，存于岛自己的 localStorage） */
 	private musicBox = true;
+	/** 黑猫鼠标开关（缺省开启，存于岛自己的 localStorage） */
+	private catCursor = true;
 	/** 目录子列表当前展开的分组在 navGroups 中的下标；-1 = 未展开（显示功能面板） */
 	private menuGroupIndex = -1;
 	/** 目录菜单当前悬停（高亮跟随）的菜单项下标 */
@@ -610,6 +615,8 @@ export class DynamicIsland {
 		this.syncThemeState();
 		// 音乐盒子显隐：缺省开启，仅用户在设置里关过才隐藏
 		this.applyMusicBox(this.stored.musicBox !== false);
+		// 黑猫鼠标开关：缺省开启
+		this.applyCatCursor(this.stored.catCursor !== false);
 		this.syncActionState();
 		this.bindEvents();
 		this.bindMusic();
@@ -1415,6 +1422,15 @@ export class DynamicIsland {
 				writeStored(this.stored);
 				break;
 			}
+			case "cat-cursor-on":
+			case "cat-cursor-off": {
+				const on = action === "cat-cursor-on";
+				if (this.catCursor === on) break;
+				this.applyCatCursor(on);
+				this.stored.catCursor = on;
+				writeStored(this.stored);
+				break;
+			}
 			case "music-prev":
 				musicApi()?.playPrev?.();
 				break;
@@ -1450,6 +1466,10 @@ export class DynamicIsland {
 					button.classList.add("is-active");
 				else if (action?.startsWith("music-box-"))
 					button.classList.remove("is-active");
+				if (action === (this.catCursor ? "cat-cursor-on" : "cat-cursor-off"))
+					button.classList.add("is-active");
+				else if (action?.startsWith("cat-cursor-"))
+					button.classList.remove("is-active");
 			});
 	}
 
@@ -1458,6 +1478,14 @@ export class DynamicIsland {
 		this.musicBox = on;
 		document.documentElement.classList.toggle("music-box-off", !on);
 		this.root.dataset.diMusicBox = String(on);
+		this.syncActionState();
+	}
+
+	/** 应用黑猫鼠标开关：data 属性驱动滑块，并通过根节点 data + 事件通知猫控制器启停 */
+	private applyCatCursor(on: boolean): void {
+		this.catCursor = on;
+		this.root.dataset.diCatCursor = String(on);
+		setCatCursorEnabled(on);
 		this.syncActionState();
 	}
 

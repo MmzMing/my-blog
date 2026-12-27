@@ -266,6 +266,7 @@ export const ru: Translation = {
 	[Key.islandBiggest]: "Самые длинные",
 	[Key.islandResetEdge]: "Сбросить позицию",
 	[Key.islandMusicBox]: "Музыкальный виджет",
+	[Key.islandCatCursor]: "Курсор-кот",
 	[Key.islandOn]: "Вкл",
 	[Key.pinnedBadge]: "Закреплено",
 	[Key.islandNavToggle]: "Переключить навигацию",

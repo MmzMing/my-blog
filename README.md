@@ -183,6 +183,10 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 
 构建产物 `dist/` 可直接部署到 Cloudflare Pages、Vercel、Netlify、Nginx 等静态托管平台，不需要 Cloudflare Worker、Wrangler、Vectorize、Embedding 或 Durable Object 资源。
 
+## 黑猫鼠标
+
+博客里的鼠标跟随黑猫参考并移植自 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor)（Midnight 黑猫的动作、骨骼与着色器实现）。感谢原作者的开源实现。
+
 ## Live2D 版权声明
 
 Live2D 模型作者为 B 站用户 [木果阿木果](https://space.bilibili.com/886695)，使用需遵守以下规则：

@@ -584,6 +584,22 @@ const initialPageKind =
 									</button>
 								</div>
 							</div>
+
+							<div class="di-setting-card di-setting-card--wide">
+								<span class="di-setting-card__icon" aria-hidden="true">
+									<Icon name="material-symbols:pets" is:inline></Icon>
+								</span>
+								<span class="di-setting-card__title">{i18n(I18nKey.islandCatCursor)}</span>
+								<div class="di-settings__segment di-settings__segment--cat-cursor" role="group" aria-label={i18n(I18nKey.islandCatCursor)}>
+									<span class="di-settings__segment-thumb" aria-hidden="true"></span>
+									<button type="button" class="di-settings__segment-btn" data-di-action="cat-cursor-on" title={i18n(I18nKey.islandOn)}>
+										<span>{i18n(I18nKey.islandOn)}</span>
+									</button>
+									<button type="button" class="di-settings__segment-btn" data-di-action="cat-cursor-off" title={i18n(I18nKey.islandOff)}>
+										<span>{i18n(I18nKey.islandOff)}</span>
+									</button>
+								</div>
+							</div>
 						</div>
 
 						<!-- 公告：每条一张圆角卡片，点击展开正文 -->
