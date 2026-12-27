@@ -140,7 +140,7 @@ export const homeConfig: HomeConfig = {
 			// 标题按换行符分行，日期可选。
 			composite: {
 				title: "Hello,\nworld.",
-				sticker: "/assets/images/home-blinds/home-blinds-2.webp",
+				sticker: "/assets/images/home-blinds/home-blinds-14.webp",
 				description: "敲下第一行代码，我在网上盖了间小屋。",
 				alt: "蓝发少女从松枝间探出头来",
 				date: "2026 / 05 / 07",
