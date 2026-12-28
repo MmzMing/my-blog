@@ -254,7 +254,6 @@ enum I18nKey {
 	islandBiggest = "islandBiggest",
 	islandResetEdge = "islandResetEdge",
 	islandMusicBox = "islandMusicBox",
-	islandCatCursor = "islandCatCursor",
 	islandOn = "islandOn",
 	pinnedBadge = "pinnedBadge",
 	islandNavToggle = "islandNavToggle",

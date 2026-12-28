@@ -265,7 +265,6 @@ export const en: Translation = {
 	[Key.islandBiggest]: "Longest posts",
 	[Key.islandResetEdge]: "Reset position",
 	[Key.islandMusicBox]: "Music widget",
-	[Key.islandCatCursor]: "Cat cursor",
 	[Key.islandOn]: "On",
 	[Key.pinnedBadge]: "Pinned",
 	[Key.islandNavToggle]: "Switch nav directory",

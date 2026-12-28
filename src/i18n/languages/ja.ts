@@ -266,7 +266,6 @@ export const ja: Translation = {
 	[Key.islandBiggest]: "最長の記事",
 	[Key.islandResetEdge]: "位置をリセット",
 	[Key.islandMusicBox]: "ミュージックボックス",
-	[Key.islandCatCursor]: "キャットカーソル",
 	[Key.islandOn]: "オン",
 	[Key.pinnedBadge]: "ピン留め",
 	[Key.islandNavToggle]: "ナビを切り替え",

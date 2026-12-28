@@ -1592,7 +1592,7 @@
 .di-settings__gear:hover { background: var(--di-active); transform: rotate(45deg); }
 .di-settings__gear svg { width: 17px; height: 17px; }
 
-/* 设置卡：2 列网格；动效控制较宽，整行铺开；贴侧边时收成单列 */
+/* 设置卡：2 列网格；贴侧边时收成单列 */
 .di-settings__grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1608,8 +1608,6 @@
 	border-radius: var(--radius-large);
 	background: var(--di-hover);
 }
-/* 整行铺开的设置卡（黑猫鼠标开关） */
-.di-setting-card--wide { grid-column: 1 / -1; }
 .dynamic-island[data-edge="left"] .di-settings__grid,
 .dynamic-island[data-edge="right"] .di-settings__grid {
 	grid-template-columns: 1fr;
@@ -1687,9 +1685,6 @@
 /* 音乐盒子段两格：由 data-di-music-box（true/false）驱动 */
 .di-settings__segment--music-box .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
 .dynamic-island[data-di-music-box="false"] .di-settings__segment--music-box .di-settings__segment-thumb { --di-seg-index: 1; }
-/* 黑猫鼠标段两格：由 data-di-cat-cursor（true/false）驱动 */
-.di-settings__segment--cat-cursor .di-settings__segment-thumb { width: calc((100% - 4px) / 2); }
-.dynamic-island[data-di-cat-cursor="false"] .di-settings__segment--cat-cursor .di-settings__segment-thumb { --di-seg-index: 1; }
 
 /* 公告：每条一张圆角卡片，点击展开正文 */
 .di-settings__notices {

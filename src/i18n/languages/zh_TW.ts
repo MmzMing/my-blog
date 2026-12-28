@@ -261,7 +261,6 @@ export const zh_TW: Translation = {
 	[Key.islandBiggest]: "篇幅最長",
 	[Key.islandResetEdge]: "復位位置",
 	[Key.islandMusicBox]: "音樂盒子",
-	[Key.islandCatCursor]: "黑貓滑鼠",
 	[Key.islandOn]: "開啟",
 	[Key.pinnedBadge]: "置頂",
 	[Key.islandNavToggle]: "切換導航目錄",
