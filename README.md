@@ -185,7 +185,7 @@ Firefly-Mod 是个性化魔改版本，已独立演进。
 
 ## 黑猫鼠标
 
-博客里的鼠标跟随黑猫参考并移植自 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor)（Midnight 黑猫的动作、骨骼与着色器实现）。感谢原作者的开源实现。
+博客里的鼠标跟随黑猫动画灵感源于 [Bitan](https://x.com/bitan_builds) 的付费软件 [catcursor](https://catcursor.space) 。我也不知道原作者是不是这个，搜索引擎一堆假冒的，但是看这位有X的而且网站也看着没什么BUG
 
 ## Live2D 版权声明
 

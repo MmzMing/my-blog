@@ -1,16 +1,13 @@
 ---
 /**
- * 黑猫鼠标：移植自 cat-cursor 桌面应用的内置黑猫 Midnight。
- * 猫由 WebGL 着色器绘制，跟随指针奔跑、坐下、睡觉、玩毛线球；挂在 Swup 容器之外整站常驻。
+ * 黑猫鼠标：用 CursorCat 2.0 的浏览器预览引擎（cursorcat.space）绘制。
+ * 全屏 Canvas 2D 画布逐帧绘制跟随指针的黑猫；挂在 Swup 容器之外整站常驻。
  * 仅在桌面端精确指针且未开启「减少动态效果」时启用，初始化失败不隐藏系统光标。
  */
 ---
 
 <div id="cat-cursor" class="cat-cursor" aria-hidden="true">
-	<div class="cat-cursor__stage">
-		<canvas class="cat-cursor__canvas cat-cursor__cat"></canvas>
-		<canvas class="cat-cursor__canvas cat-cursor__fx"></canvas>
-	</div>
+	<canvas class="cat-cursor__canvas"></canvas>
 	<span class="cat-cursor__dot"></span>
 </div>
 
@@ -23,31 +20,11 @@
 		pointer-events: none;
 	}
 
-	.cat-cursor__stage {
-		position: absolute;
-		left: 0;
-		top: 0;
-		width: 0;
-		height: 0;
-		opacity: 0;
-		isolation: isolate;
-		transform: translate3d(-9999px, -9999px, 0);
-		will-change: transform, opacity;
-	}
-
 	.cat-cursor__canvas {
-		position: absolute;
-		left: 0;
-		top: 0;
 		display: block;
-	}
-
-	.cat-cursor__cat {
-		z-index: 0;
-	}
-
-	.cat-cursor__fx {
-		z-index: 1;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
 	}
 
 	.cat-cursor__dot {
